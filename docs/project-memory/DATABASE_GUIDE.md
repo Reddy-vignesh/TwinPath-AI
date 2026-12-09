@@ -1,14 +1,14 @@
 # Database Guide — Decision Twin AI (TwinPath AI)
 
-> **Status:** Codebase schema, Alembic chain, local SQLite state, AND production Supabase `twinpath-db` schema/FK/grant audit **VERIFIED** on 2026-12-09. Render `DATABASE_URL` confirmation & backup export remain pending before recovery execution.
+> **Status:** Production Supabase `twinpath-db` migration (`cb0432bf2701`), default-deny RLS lockdown, private logical backup, and live FastAPI `95ed045` verification **VERIFIED** on 2026-12-09.
 
 ---
 
 ## 1. Database Engine & Connection Management (`backend/app/db/session.py`, `config.py`)
 
-- **Production Target:** PostgreSQL 16 via `asyncpg` (`postgresql+asyncpg://...`).
+- **Production Target:** PostgreSQL 17 (`twinpath-db`) via `asyncpg` (`postgresql+asyncpg://...`).
   - `config.py` (`database_dsn`) automatically converts `postgres://` and `postgresql://` URLs to `postgresql+asyncpg://`.
-  - `session.py` sets `connect_args={"statement_cache_size": 0}` on asyncpg engines for Supabase PgBouncer transaction-pooler compatibility, with `pool_size=20`, `max_overflow=10`, `pool_pre_ping=True`, `pool_recycle=3600`.
+  - `session.py` (`normalize_asyncpg_engine_args`) coerces numeric `asyncpg` URL query parameters (`statement_cache_size`, `max_cached_statement_lifetime`, `max_cacheable_statement_size`, `timeout`, `command_timeout`) into typed `connect_args` and defaults `statement_cache_size=0` for PgBouncer compatibility; both `session.py` (`pool_size=20`, `max_overflow=10`, `pool_pre_ping=True`, `pool_recycle=3600`) and `alembic/env.py` share this helper.
 - **Fail-Closed Startup (`lifespan.py`):**
   - On startup, runs `SELECT 1`. If DB is unreachable, startup **aborts** unless `APP_ENV == "development"` **and** `ALLOW_SQLITE_FALLBACK=true`.
   - Testing and production explicitly reject `ALLOW_SQLITE_FALLBACK=true`.
@@ -56,23 +56,19 @@
 
 ---
 
-## 5. Production Supabase (`twinpath-db`) State (`VERIFIED` 2026-12-09)
+## 5. Production Supabase (`twinpath-db`) State (`VERIFIED` Applied 2026-12-09)
 
 - **Engine:** PostgreSQL `17.6.1.147` (`ap-southeast-1`, `ACTIVE_HEALTHY`).
-- **Tables Present (`17`):** `users` (`15`), `student_profiles` (`15`), `careers` (`20`), `skills` (`98`), `user_skills` (`30`), `interests`, `user_interests`, `academic_records`, `course_grades`, `certifications`, `projects`, `psychometric_assessments`, `refresh_tokens` (`101`), `otp_verifications` (`29`), `feedback_reports` (`0`), `audit_logs`, `behavior_events`.
-- **Full Schema & Constraint Validation (`VERIFIED`):**
-  - Diffed all `18` ORM tables, columns, nullability, varchar lengths, indexes, and foreign-key `ON DELETE` rules against `f669164` SQLAlchemy metadata.
-  - **Result:** Missing table = `auth_limits` (`da28e013adc1`) and `alembic_version`; `careers.market_demand` is `varchar(20)` in DB vs `String(50)` in ORM (observed values: `high`, `medium`, max 6 chars); **0 missing indexes**, **0 FK constraint/delete-rule discrepancies**, **0 orphan FK rows**.
+- **Migration & Schema State (`VERIFIED`):**
+  - Executed `align_alembic_and_auth_limits`: created `public.alembic_version`, created `public.auth_limits` (`ix_auth_limits_until`), verified all `cb0432bf2701` postconditions, and aligned `alembic_version = cb0432bf2701`.
+  - All `19` `public` tables present (`17` prior + `auth_limits` + `alembic_version`); `careers.market_demand` remains `varchar(20)` in DB (`<=6`-char observed values); **0 missing indexes**, **0 orphan FK rows**, and original data preserved (`15` users, `15` profiles, `20` careers, `98` skills, `30` user_skills, `101` refresh_tokens, `29` otp_verifications, `0` feedback_reports).
 - **Isolated Migration & Restoration Test (`VERIFIED` on Real PostgreSQL `17.12`):**
-  - Created a manual `pg_dump` custom archive backup of `twinpath-db` (`public` schema) stored outside Git (`C:\Users\vighn\TwinPath-Backups\`, never committed), and restored it cleanly into an isolated local PostgreSQL `17.12` cluster (`twinpath_restore_test`: `17` tables, `60` indexes, `12` FKs, `238` `anon`/`authenticated` grants, `15` users, `15` profiles, `20` careers, `98` skills).
-  - Executed `alembic stamp 4c63d255c171` → `alembic upgrade head` (×2 idempotency) directly against PostgreSQL `17.12`: reached `cb0432bf2701` (`auth_limits` + `ix_auth_limits_until` created, `19` total tables).
-  - Applied `REVOKE ALL` (`TABLES`, `SEQUENCES`, `FUNCTIONS`, `ALTER DEFAULT PRIVILEGES`) + `ENABLE ROW LEVEL SECURITY` on all `19` tables (`0` remaining `anon`/`authenticated` grants, `19/19` RLS enabled, all `SET ROLE anon`/`authenticated` checks returned `permission denied`).
-  - Verified full FastAPI `APP_ENV=production` lifespan + endpoint E2E (`/health`, `/health/ready`, `/careers` returning `20`, guest auth/recommendations/simulation/salary/compare/roadmap/cleanup) against the hardened PostgreSQL `17.12` DB, with `100%` pre/post user-record digest preservation (`82ff7c5ac2f74f5a839abad10fc9bd36`).
-- **Security Posture (`VERIFIED`):**
-  - `PostgREST 14.5` is active; `anon` and `authenticated` currently have `USAGE` on schema `public` and `SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER` on all `17` `public` tables with `rowsecurity = false`. `public` has `0` views, `0` matviews, `0` functions, and `0` sequences.
-  - `pg_default_acl` in `public` (for `postgres` and `supabase_admin`) automatically grants table/sequence/function privileges to `anon` and `authenticated` on new objects unless revoked.
-  - `postgres` role (used by FastAPI/Alembic) has `rolbypassrls = true`, while `anon`/`authenticated` have `rolbypassrls = false`. Revoking `anon`/`authenticated` `public` privileges + altering default privileges + enabling RLS (default-deny, no permissive public policies) secures PostgREST without affecting FastAPI.
-- **Backup Status (`UNKNOWN` via MCP):** `list_branches` returned `[]`; automated Supabase backup/PITR availability is not visible via MCP and must be verified/exported in Supabase Dashboard (`Database -> Backups`) before production DDL.
+  - Created manual `pg_dump` custom archive (`C:\Users\vighn\TwinPath-Backups\`, stored privately outside Git), restored it into isolated local PostgreSQL `17.12` (`twinpath_restore_test`), tested `alembic stamp 4c63d255c171 -> upgrade head` (×2), RLS/REVOKE lockdown, and full FastAPI E2E with `100%` data preservation before touching production.
+- **Security Posture (`VERIFIED` Hardened 2026-12-09):**
+  - Executed `lockdown_public_rls_and_grants`: revoked `anon`/`authenticated` grants across all `public` tables/sequences/functions + `postgres` `public` default privileges and enabled default-deny RLS on all `19/19` `public` tables (`0` remaining `anon`/`authenticated` `public` grants; `0` `rls_disabled_in_public` advisor lints).
+  - Live Supabase PostgREST Data API requests with both publishable and legacy `anon` keys returned `HTTP 401` (`42501: permission denied`).
+  - FastAPI & `alembic` connect via `postgres` (`rolbypassrls = true`) and verified full production read/write operations at commit `95ed045`.
+- **Backup Policy (Free Plan):** Supabase Free Plan lacks automated backups; take a fresh manual `pg_dump` via the local backup script outside Git prior to any future DDL/migration.
 - **Catalog Note:** `Startup Founder / Entrepreneur` has `salary_range_low=0, median_salary_usd=0, salary_range_high=500000` (intentionally treated as `unavailable` by `SalaryPredictor`).
 
 ---

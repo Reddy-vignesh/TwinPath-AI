@@ -1,42 +1,34 @@
 # Session Handover — Decision Twin AI (TwinPath AI)
 
-> **Checkpoint Timestamp:** 2026-12-09 15:52 IST (`+05:30`)
-> **Mode:** Recovery & Infrastructure Access Setup (No code/DB/deployment mutations performed)
+> **Checkpoint Timestamp:** 2026-12-09 19:35 IST (`+05:30`)
+> **Mode:** Maintenance / Continue (`main` is canonical production & development baseline)
 
 ---
 
 ## 1. Current Git & Workspace State (`VERIFIED`)
 
 - **GitHub Repository:** `https://github.com/Reddy-vignesh/TwinPath-AI` (Public)
-  - **`main` (Permanent Primary & Production Branch):** `f669164` (authoritative source of truth for code, migrations, tests, and canonical project memory once recovery consolidation merges).
-  - **`staging` (Optional Integration Branch):** `ab093e1` (`4` commits ahead of `main` containing `AGENTS.md` + `docs/project-memory/*.md`, retained until consolidation & production recovery are verified).
-  - **`project_recovery_audit`:** Synced with `staging`, updating docs for permanent `main`-first workflow and sanitized public-repo hygiene.
+  - **`main` (Permanent Primary & Production Branch):** Contains recovered backend fixes (`95ed045` + final `docs/project-memory` update) and full persistent project memory (`AGENTS.md` + 9 `docs/project-memory/*.md`).
+  - **`staging` & `project_recovery_audit`:** Retained intact pending explicit owner approval to retire/delete.
   - **GitHub Write Auth:** `VERIFIED` via Windows Git Credential Manager.
 
 ---
 
-## 2. Live Production, Render & Supabase Verification Summary (`VERIFIED`)
+## 2. Live Production, Render & Supabase State (`VERIFIED` 2026-12-09)
 
-- **Render MCP:** **Connected & Operational** (`0` Render Postgres instances; `list_environment_variables` returns `forbidden`; owner confirmed `CORS_ORIGINS` is currently `*`).
-  - `twinpath-ai` (`https://twinpath-ai.onrender.com`): `branch=main`, `autoDeploy=yes`, **LIVE at `f669164`**.
-  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=gunicorn app.main:app -w 2 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:$PORT`, `healthCheckPath=""`, **LIVE at degraded `182e56b`** (`/api/v1/careers` returns `500`). Latest `f669164` deploy **`update_failed`** (`ValidationError: Credentialed CORS requires explicit origins`).
-- **Manual Logical Backup & Isolated PostgreSQL `17.12` Recovery Test (`VERIFIED`):**
-  - Portable PostgreSQL `17.12` tools (`EnterpriseDB` signed, SHA-256 verified) installed outside Git (`~/TwinPath-Tools/pgsql17/`).
-  - Manual `pg_dump` backup (`twinpath-db-20261209-175638.dump`, `77,698` bytes) stored outside Git (`~/TwinPath-Backups/`) and restored cleanly into isolated local PostgreSQL `17.12` (`twinpath_restore_test`: `17` tables, `60` indexes, `12` FKs, `238` grants, `15` users, `15` profiles, `20` careers, `98` skills).
-  - `alembic stamp 4c63d255c171` → `alembic upgrade head` (×2) on restored PG17 created `auth_limits` and aligned `alembic_version` to `cb0432bf2701`.
-  - Default-deny `REVOKE ALL` + `ALTER DEFAULT PRIVILEGES` + `ENABLE ROW LEVEL SECURITY` (`19/19` tables) blocked all `anon`/`authenticated` access while FastAPI (`APP_ENV=production`, `APP_DEBUG=false`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`) passed `/health`, `/health/ready`, `/careers` (`20`), and full guest E2E with `100%` pre/post data digest preservation.
-
----
-
-## 3. Current Blockers / Pre-Execution Gates
-
-1. **Owner Approval & Dashboard Actions Required:**
-   - Verify/confirm non-CORS Render env vars (`DATABASE_URL`, `APP_ENV=production`, `APP_DEBUG=false`, `JWT_SECRET_KEY`, `BREVO_API_KEY`/`SMTP_*`).
-   - Update `twinpath-backend` `startCommand` (`python -m app.server`) and `healthCheckPath` (`/api/v1/health/ready`) in Render Dashboard (and confirm whether I should set `CORS_ORIGINS=https://twinpath-ai.onrender.com` via Render MCP `deploy: false`).
-   - Grant final approval to apply the verified Alembic + RLS/REVOKE remediation to production `twinpath-db`, merge `staging` → `main`, and verify the resulting `twinpath-backend` production deploy.
+- **Render Production (`twinpath-ai` & `twinpath-backend`):**
+  - `twinpath-ai` (`https://twinpath-ai.onrender.com`): `branch=main`, `autoDeploy=yes`, **LIVE at `f669164`** (`frontend/` unchanged since `f669164`).
+  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=python -m app.server`, `healthCheckPath=/api/v1/health/ready`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`, **LIVE at `95ed045`** (after fixing `alembic/env.py` `asyncpg` numeric URL query parsing via `normalize_asyncpg_engine_args`).
+- **Supabase Production Database (`twinpath-db`, PostgreSQL `17.6.1.147`):**
+  - **Alembic & Tables:** `alembic_version = cb0432bf2701`; `auth_limits` (`ix_auth_limits_until`) created; all `19` `public` tables present.
+  - **Security Lockdown:** `anon` and `authenticated` privileges revoked across all `public` tables/sequences/functions + `postgres` `public` default privileges; default-deny RLS enabled on `19/19` tables (`0` `rls_disabled_in_public` security advisor lints); PostgREST REST probes return `HTTP 401` (`42501: permission denied`).
+  - **Data & Backups:** Original user records (`15` users, `15` profiles, `20` careers, `98` skills, `30` user_skills, `101` refresh_tokens, `29` otp_verifications, `0` orphans) preserved untouched. Private `pg_dump` archive retained outside Git (`C:\Users\vighn\TwinPath-Backups\`).
+- **Live Production Acceptance Suite (`VERIFIED`):**
+  - `GET /` (frontend SPA), `/docs` & `/openapi.json` disabled (`404`), `/api/v1/health` (`200`), `/api/v1/health/ready` (`200`), CORS preflight positive (`https://twinpath-ai.onrender.com`) & negative (`https://evil.example.com`), `GET /api/v1/careers` (`200`, `20` items), `GET /api/v1/skills/catalog` (`200`), isolated guest lifecycle (`/auth/guest`, `/auth/me`, `/auth/refresh`, `/profiles`, `/profiles/upload-resume`, `/recommendations`, `/simulations`, `/salary-predictions`, `/career-comparison`, `/learning-roadmap`, `/auth/logout` + post-logout `401`), and `DELETE /api/v1/auth/me` (`200`) all passed with ephemeral test user cleaned up.
+  - **Untested Interactive Flows:** Live registration OTP inbox delivery via Brevo and interactive Google Sign-In OAuth consent in a live user browser (negative validation routes verified `HTTP 422`/`401` without HTTP `500`).
 
 ---
 
-## 4. Exact Next Action
+## 3. Exact Next Action
 
-Await owner confirmation of the Render Dashboard env/settings prep and explicit go-ahead to execute production recovery (`twinpath-db` migration + security lockdown -> `CORS_ORIGINS` update -> merge `staging` -> `main` -> monitor Render deploy -> run live production acceptance tests).
+On next `"continue"` or new feature request: read `AGENTS.md`, fetch `origin/main`, optionally verify real-inbox OTP signup / Google OAuth sign-in interactively if desired, or proceed with authorized development tasks directly from `main`.

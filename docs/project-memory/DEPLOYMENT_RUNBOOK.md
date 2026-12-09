@@ -1,6 +1,6 @@
 # Deployment Runbook — Decision Twin AI (TwinPath AI)
 
-> **Status:** Local/CI build & startup steps **VERIFIED**. Production Render deployment topology **PARTIALLY BLOCKED** (awaiting Render dashboard inspection for `twinpath-backend`).
+> **Status:** Local, CI, and live Render + Supabase production deployment runbook **VERIFIED END-TO-END** on `95ed045` (2026-12-09).
 
 ---
 
@@ -14,7 +14,7 @@ Before pushing changes intended for staging or production:
    $env:JWT_SECRET_KEY = "test-secret-key-minimum-32-characters-long-for-ci"
    .\.venv-stage1\Scripts\python.exe -m pytest -q
    .\.venv-stage1\Scripts\python.exe -m ruff check app/
-   .\.venv-stage1\Scripts\python.exe -m black --check app/
+   .\.venv-stage1\Scripts\python.exe -m black --check app/ alembic/env.py
    .\.venv-stage1\Scripts\python.exe -m mypy app/ --ignore-missing-imports
    ```
 2. **Frontend Checks (`frontend/`):**
@@ -83,7 +83,7 @@ After Render reports a live deployment (never assume push = deployed):
 2. Check startup logs for `alembic upgrade head` completion, `Database connection verified`, and `Catalogs ready`.
 3. `GET /api/v1/health` -> HTTP `200`.
 4. `GET /api/v1/health/ready` -> HTTP `200`, `data.status == "ready"`, `data.checks.database.status == "connected"`.
-5. `GET /api/v1/careers` -> HTTP `200` returning seeded career items (currently failing with HTTP `500` on stale prod backend).
+5. `GET /api/v1/careers` -> HTTP `200` returning `20` seeded career items (`VERIFIED` live).
 6. `OPTIONS /api/v1/careers` with `Origin: <frontend-origin>` -> `access-control-allow-origin` matches exact frontend origin and `access-control-allow-credentials: true`.
 7. Browser E2E using an isolated test account (never modify real user records):
    - Direct load & reload on `/login` and `/dashboard`

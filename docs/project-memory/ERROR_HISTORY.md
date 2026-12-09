@@ -4,43 +4,27 @@
 
 ---
 
-## Active / Open Incidents (2026-12-09)
-
-### ERR-OPEN-001 — Production Frontend/Backend Version Split (`VERIFIED` Root Cause)
-- **Symptom:** `https://twinpath-ai.onrender.com` serves `f669164` (`live`), while `https://twinpath-backend.onrender.com` still serves degraded `182e56b` (deployed 2026-09-24).
-- **Verified Root Cause (`VERIFIED` via Render deploy logs):**
-  - When PR #1 merged `f669164` into `main` on `2026-12-09T08:00:03Z`, Render built `f669164` cleanly (`08:01:29Z`), then crashed on startup (`08:02:23Z`, `nonZeroExit: 1`) with:
-    `pydantic_core._pydantic_core.ValidationError: Value error, Credentialed CORS requires explicit origins.`
-  - Render's `CORS_ORIGINS` env var on `twinpath-backend` contains wildcard `*`, which `f669164`'s `config.py` rejects (`*` forbidden with credentialed CORS). Render therefore kept degraded `182e56b` live.
-  - Additionally, `twinpath-backend` still has `startCommand = gunicorn app.main:app -w 2 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:$PORT` and `healthCheckPath = ""`, rather than `python -m app.server` (1 worker + `alembic upgrade head`) and `/api/v1/health/ready`.
-- **Next Step:** After owner approves recovery plan, update `CORS_ORIGINS` on Render to `https://twinpath-ai.onrender.com` (`deploy: false`), align `twinpath-db` Alembic state (`ERR-OPEN-005`), update `startCommand` to `python -m app.server` & `healthCheckPath` to `/api/v1/health/ready`, merge verified docs to `main` (triggering Render deploy), and verify.
-
-### ERR-OPEN-002 — Production `GET /api/v1/careers` Returns HTTP 500 (`VERIFIED` Root Cause)
-- **Symptom:** `GET https://twinpath-backend.onrender.com/api/v1/careers` returns HTTP `500`.
-- **Verified Root Cause (`VERIFIED` via Render runtime log `2026-12-09T10:05:26Z`):**
-  `sqlalchemy.exc.ProgrammingError: <class 'asyncpg.exceptions.UndefinedColumnError'>: column careers.education_level_min does not exist`
-  (`182e56b` `Career` ORM queries `education_level_min`, whereas `twinpath-db` already has `required_education`, `short_description`, `job_outlook`).
-- **Next Step:** Resolved automatically once `twinpath-backend` deploys `f669164` after `ERR-OPEN-001` & `ERR-OPEN-005` fixes.
-
-### ERR-OPEN-005 — Missing `alembic_version` & `auth_limits` in Production `twinpath-db` (`VERIFIED`)
-- **Symptom:** Supabase `twinpath-db` has `17` tables (including `cb0432bf2701` columns and `feedback_reports`), but `has_alembic_version = false` and `has_auth_limits = false`.
-- **Impact:**
-  1. Running `python -m app.server` (`alembic upgrade head`) directly on `f669164` will execute `86d7e0c72ed9` (`CREATE TABLE audit_logs...`) and fail with `DuplicateTableError`.
-  2. `f669164` auth routes (`/auth/send-otp`, `/auth/register`, `/auth/reset-password`) require `auth_limits`.
-- **Planned Safe Fix (Pending User Approval + Render Verification):** Take pre-migration backup/export, apply `da28e013adc1` (`auth_limits`) cleanly (or run `cb0432bf2701` idempotently) and stamp `alembic_version` to `cb0432bf2701` before starting `f669164`.
-
-### ERR-OPEN-006 — RLS Disabled on All 17 `public` Tables in Supabase (`VERIFIED`)
-- **Symptom:** Supabase Security Advisor (`rls_disabled_in_public`) flags all `17` `public` tables with `rowsecurity = false`.
-- **Impact:** Any holder of the Supabase `anon` key could query/modify `public` tables via Supabase PostgREST Data API unless RLS (or schema exposure restriction) is configured.
-- **Next Step:** Decide with owner whether to revoke `anon`/`authenticated` grants or enable RLS (backend connects via privileged Postgres DSN).
+## Active / Monitored Operational Notes (2026-12-09)
 
 ### ERR-OPEN-003 — Render Free-Tier Cold-Start vs. 30s Frontend Timeout (`VERIFIED`)
-- **Symptom:** First probe to `twinpath-backend.onrender.com/api/v1/health` timed out at `15s`, succeeding on a `65s` probe once woken.
-- **Risk:** `frontend/src/api/client.ts` sets `timeout: 30000` (30s); cold-starting free-tier requests may time out on initial page load.
+- **Symptom:** Cold-starting free-tier `twinpath-backend` after spin-down can exceed `15s`–`30s` (a prior sleeping probe took >15s and succeeded once awake).
+- **Mitigation Risk:** `frontend/src/api/client.ts` sets `timeout: 30000` (30s); initial page load after spin-down may require retry or warm-up on Render free tier.
 
 ### ERR-OPEN-004 — Browser Automation Blocked on Local Chrome (`VERIFIED`)
-- **Symptom:** Browser subagent failed with `Could not find DevToolsActivePort for chrome at C:\Users\vighn\AppData\Local\Google\Chrome\User Data\DevToolsActivePort (ENOENT)`.
-- **Impact:** Cannot automatically inspect authenticated Render/Supabase browser tabs until Chrome remote debugging is enabled or official tokens/plugins are configured.
+- **Symptom:** Chrome DevTools MCP browser subagent cannot attach when local Chrome lacks `DevToolsActivePort` (`chrome://inspect/#remote-debugging`).
+- **Impact:** Use Render MCP (`mcp.render.com`), Supabase MCP (`supabase_mcp`), or interactive manual user verification for browser-only OAuth/dashboard flows.
+
+---
+
+## Resolved Production Recovery Incidents (`VERIFIED` Resolved 2026-12-09)
+
+| ID | Issue | Root Cause | Resolution (`VERIFIED` in `95ed045` / Supabase / Render) |
+|---|---|---|---|
+| **ERR-OPEN-001** | Production FE (`f669164`) / BE (`182e56b`) version split | `twinpath-backend` `CORS_ORIGINS=*` failed `f669164` strict CORS startup check, plus stale `startCommand`/`healthCheckPath` | Owner updated `startCommand=python -m app.server`, `healthCheckPath=/api/v1/health/ready`, and `CORS_ORIGINS=https://twinpath-ai.onrender.com`; `95ed045` deployed `live` |
+| **ERR-OPEN-002** | Production `GET /api/v1/careers` returned HTTP `500` | Degraded `182e56b` ORM queried missing column `careers.education_level_min` | Resolved automatically once `twinpath-backend` reached `95ed045`; `GET /api/v1/careers` now returns HTTP `200` (`20` items) |
+| **ERR-OPEN-005** | Missing `alembic_version` & `auth_limits` in `twinpath-db` | `twinpath-db` (`17` tables) had `cb0432bf2701` schema columns but no `alembic_version` or `auth_limits` | Backed up `twinpath-db`, tested on PG `17.12`, applied transactional migration creating `alembic_version` (`cb0432bf2701`) and `auth_limits` (`ix_auth_limits_until`) |
+| **ERR-OPEN-006** | RLS disabled & open `anon`/`authenticated` grants on `17` `public` tables | Default Supabase schema grants allowed PostgREST Data API access (`rowsecurity = false`) | Revoked `anon`/`authenticated` privileges on `public` tables/sequences/functions + `postgres` default privileges; enabled default-deny RLS on all `19/19` tables; verified PostgREST returns `401` |
+| **ERR-HIST-006** | `alembic upgrade head` failed on Render (`TypeError: '<' not supported between 'str' and 'int'`) | `DATABASE_URL` passed numeric asyncpg query parameters (such as `?statement_cache_size=0`) as strings; `session.py` overrode `connect_args`, whereas `alembic/env.py` did not | Added `normalize_asyncpg_engine_args` in `backend/app/db/session.py`, wired it into `alembic/env.py` & `session.py`, added unit test in `test_operations.py` (`95ed045`) |
 
 ---
 
