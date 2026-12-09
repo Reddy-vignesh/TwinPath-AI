@@ -17,24 +17,26 @@
 
 ## 2. Live Production, Render & Supabase Verification Summary (`VERIFIED`)
 
-- **Render MCP:** **Connected & Operational** (`0` Render Postgres instances; `list_environment_variables` returns `forbidden`).
+- **Render MCP:** **Connected & Operational** (`0` Render Postgres instances; `list_environment_variables` returns `forbidden`; owner confirmed `CORS_ORIGINS` is currently `*`).
   - `twinpath-ai` (`https://twinpath-ai.onrender.com`): `branch=main`, `autoDeploy=yes`, **LIVE at `f669164`**.
-  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=gunicorn app.main:app -w 2 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:$PORT`, `healthCheckPath=""`, **LIVE at degraded `182e56b`** (`/api/v1/careers` returns `500` due to missing `careers.education_level_min`; not a functional rollback target). Latest `f669164` deploy **`update_failed`** (`ValidationError: Credentialed CORS requires explicit origins` — `CORS_ORIGINS` contains `*`).
-- **Supabase `twinpath-db` (Postgres `17.6.1.147`, `ap-southeast-1`):**
-  - Full 17-table schema/index/FK validation against `f669164` ORM passed (`0` missing indexes, `0` FK diffs, `0` orphans; missing `auth_limits` & `alembic_version`; `careers.market_demand` `varchar(20)` vs `50` with max 6-char values `high`/`medium`).
-  - Isolated SQLite replica migration test (`stamp 4c63d255c171` -> `upgrade head` x2) succeeded (`19` tables, `cb0432bf2701`, preserved sample rows, `0` FK errors).
-  - Security: `PostgREST 14.5` active; `anon`/`authenticated` have `USAGE` on `public`, `ALL` grants on all `17` tables, and `pg_default_acl` auto-grants on new tables, with `rowsecurity=false`; `postgres` has `rolbypassrls=true`.
+  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=gunicorn app.main:app -w 2 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:$PORT`, `healthCheckPath=""`, **LIVE at degraded `182e56b`** (`/api/v1/careers` returns `500`). Latest `f669164` deploy **`update_failed`** (`ValidationError: Credentialed CORS requires explicit origins`).
+- **Manual Logical Backup & Isolated PostgreSQL `17.12` Recovery Test (`VERIFIED`):**
+  - Portable PostgreSQL `17.12` tools (`EnterpriseDB` signed, SHA-256 verified) installed outside Git (`~/TwinPath-Tools/pgsql17/`).
+  - Manual `pg_dump` backup (`twinpath-db-20261209-175638.dump`, `77,698` bytes) stored outside Git (`~/TwinPath-Backups/`) and restored cleanly into isolated local PostgreSQL `17.12` (`twinpath_restore_test`: `17` tables, `60` indexes, `12` FKs, `238` grants, `15` users, `15` profiles, `20` careers, `98` skills).
+  - `alembic stamp 4c63d255c171` → `alembic upgrade head` (×2) on restored PG17 created `auth_limits` and aligned `alembic_version` to `cb0432bf2701`.
+  - Default-deny `REVOKE ALL` + `ALTER DEFAULT PRIVILEGES` + `ENABLE ROW LEVEL SECURITY` (`19/19` tables) blocked all `anon`/`authenticated` access while FastAPI (`APP_ENV=production`, `APP_DEBUG=false`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`) passed `/health`, `/health/ready`, `/careers` (`20`), and full guest E2E with `100%` pre/post data digest preservation.
 
 ---
 
-## 3. Current Blockers
+## 3. Current Blockers / Pre-Execution Gates
 
-1. **Owner Dashboard Verification & Approval Required** before executing production DB backup/migration, Supabase default-deny RLS/revoke lockdown, Render configuration updates (`CORS_ORIGINS`, `startCommand`, `healthCheckPath`), consolidation of `staging` -> `main`, and production verification.
-2. **Render Env Var Verification (`list_environment_variables` `forbidden`):** Owner must verify in Render Dashboard that `DATABASE_URL` points to `twinpath-db` (`postgresql+asyncpg://...`), `APP_ENV=production`, `APP_DEBUG=false`, `JWT_SECRET_KEY` (non-default, preserve existing), `BREVO_API_KEY` (or `SMTP_*`), and `GOOGLE_CLIENT_ID` are set.
-3. **Backup Verification:** Owner must verify/export a backup in Supabase Dashboard (`twinpath-db -> Database -> Backups`) before any DB DDL.
+1. **Owner Approval & Dashboard Actions Required:**
+   - Verify/confirm non-CORS Render env vars (`DATABASE_URL`, `APP_ENV=production`, `APP_DEBUG=false`, `JWT_SECRET_KEY`, `BREVO_API_KEY`/`SMTP_*`).
+   - Update `twinpath-backend` `startCommand` (`python -m app.server`) and `healthCheckPath` (`/api/v1/health/ready`) in Render Dashboard (and confirm whether I should set `CORS_ORIGINS=https://twinpath-ai.onrender.com` via Render MCP `deploy: false`).
+   - Grant final approval to apply the verified Alembic + RLS/REVOKE remediation to production `twinpath-db`, merge `staging` → `main`, and verify the resulting `twinpath-backend` production deploy.
 
 ---
 
 ## 4. Exact Next Action
 
-Await owner confirmation of Supabase backup, Render env var verification + `startCommand`/`healthCheckPath` save-without-deploy, and explicit recovery approval; then execute DB migration + security remediation, set `CORS_ORIGINS=https://twinpath-ai.onrender.com`, merge `staging` -> `main` (triggering `twinpath-backend` deploy), and run all acceptance checks.
+Await owner confirmation of the Render Dashboard env/settings prep and explicit go-ahead to execute production recovery (`twinpath-db` migration + security lockdown -> `CORS_ORIGINS` update -> merge `staging` -> `main` -> monitor Render deploy -> run live production acceptance tests).
