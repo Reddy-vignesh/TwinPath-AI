@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """
 Decision Twin AI — Application Configuration.
 
@@ -7,12 +5,14 @@ Centralised settings loaded from environment variables via Pydantic Settings.
 All configuration is validated at startup. Secrets are never hardcoded.
 """
 
-from typing import Any
+from __future__ import annotations
+
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 
 class Settings(BaseSettings):
@@ -49,6 +49,12 @@ class Settings(BaseSettings):
         default=None,
         description="Full database URL. If not set, constructed from components.",
     )
+    allow_sqlite_fallback: bool = Field(
+        default=False,
+        description="Explicit development-only opt-in to a local SQLite fallback.",
+    )
+
+    backup_directory: str = "./backups"
 
     # ── Connection Pool ────────────────────────────────────────────
     db_pool_size: int = Field(default=20, ge=1, le=100, description="Connection pool size")
@@ -61,7 +67,10 @@ class Settings(BaseSettings):
         min_length=32,
         description="JWT signing secret",
     )
-    jwt_algorithm: str = Field(default="HS256", description="JWT signing algorithm")
+    google_client_id: str = (
+        "1034739387168-sh7hc3g9trqqvnd33upip4di7p5ecsri.apps.googleusercontent.com"
+    )
+    jwt_algorithm: Literal["HS256"] = Field(default="HS256", description="JWT signing algorithm")
     access_token_expire_minutes: int = Field(
         default=30, ge=1, le=1440, description="Access token TTL in minutes"
     )
@@ -71,7 +80,11 @@ class Settings(BaseSettings):
 
     # ── CORS ────────────────────────────────────────────────────────
     cors_origins: str = Field(
-        default="http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000,http://127.0.0.1:3000,https://twinpath.onrender.com,https://twinpath-ai.onrender.com",
+        default=(
+            "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174"
+            ",http://127.0.0.1:5174,http://localhost:3000,http://127.0.0.1:300"
+            "0,https://twinpath.onrender.com,https://twinpath-ai.onrender.com"
+        ),
         description="Comma-separated allowed origins",
     )
 
@@ -97,24 +110,38 @@ class Settings(BaseSettings):
     smtp_user: str | None = Field(default=None, description="SMTP username / email")
     smtp_password: str | None = Field(default=None, description="SMTP app password")
     smtp_from_email: str | None = Field(default=None, description="Sender email address")
-    brevo_api_key: str | None = Field(default=None, description="Brevo API Key for HTTP email sending")
+    brevo_api_key: str | None = Field(
+        default=None, description="Brevo API Key for HTTP email sending"
+    )
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def database_dsn(self) -> str:
         """Resolve the database connection string."""
         if self.database_url:
+            if self.database_url.startswith("postgres://"):
+                return "postgresql+asyncpg://" + self.database_url[len("postgres://") :]
+            if self.database_url.startswith("postgresql://"):
+                return "postgresql+asyncpg://" + self.database_url[len("postgresql://") :]
             return self.database_url
-        return (
-            f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"
-            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
-        )
+        return URL.create(
+            "postgresql+asyncpg",
+            username=self.postgres_user,
+            password=self.postgres_password,
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=self.postgres_db,
+        ).render_as_string(hide_password=False)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a list."""
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.cors_origins.split(",")
+            if origin.strip().rstrip("/")
+        ]
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -131,12 +158,23 @@ class Settings(BaseSettings):
     # pyrefly: ignore [not-a-type]
     def model_post_init(self, __context: Any) -> None:
         """Validate security settings post initialization."""
+        if "*" in self.cors_origin_list:
+            raise ValueError("Credentialed CORS requires explicit origins.")
+        if self.allow_sqlite_fallback and not self.is_development:
+            raise ValueError("ALLOW_SQLITE_FALLBACK is only permitted in development.")
+        if self.is_production and self.app_debug:
+            raise ValueError("APP_DEBUG must be false in production.")
+        if (
+            self.is_production
+            and not self.database_url
+            and self.postgres_password == "changeme_in_production"
+        ):
+            raise ValueError("Configure a non-default PostgreSQL password in production.")
         if self.is_production and "replace-with-a-secure" in self.jwt_secret_key:
             raise ValueError(
                 "CRITICAL SECURITY ERROR: Insecure default JWT secret used in production! "
                 "Set JWT_SECRET_KEY in environment variables."
             )
-
 
 
 @lru_cache(maxsize=1)

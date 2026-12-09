@@ -14,18 +14,21 @@ Key guarantees:
 
 from __future__ import annotations
 
-import uuid
-from typing import Any, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import Base
+
+if TYPE_CHECKING:
+    import uuid
+
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 T = TypeVar("T", bound=Base)
 
 
-class BaseRepository(Generic[T]):
+class BaseRepository[T: Base]:
     """
     Generic async CRUD repository.
 
@@ -77,8 +80,9 @@ class BaseRepository(Generic[T]):
             stmt = stmt.order_by(order_by)
         else:
             # Default ordering by created_at descending if column exists
-            if hasattr(self._model, "created_at"):
-                stmt = stmt.order_by(self._model.created_at.desc())
+            created_at = getattr(self._model, "created_at", None)
+            if created_at is not None:
+                stmt = stmt.order_by(created_at.desc())
 
         stmt = stmt.offset(offset).limit(limit)
         result = await self._session.execute(stmt)

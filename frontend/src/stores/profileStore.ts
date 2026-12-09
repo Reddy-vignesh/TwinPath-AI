@@ -1,3 +1,4 @@
+import { onSessionReset, sessionCommit } from './sessionState';
 import { create } from 'zustand';
 import { apiClient } from '../api/client';
 
@@ -30,6 +31,10 @@ export interface ProfileData {
   github_url: string | null;
   portfolio_url: string | null;
   resume_url: string | null;
+  coding_profiles: { platform: string; url: string }[] | null;
+  education_level: string | null;
+  company_type: string | null;
+  preferred_job_location: string | null;
   current_cgpa: number | null;
   highest_degree: string | null;
   current_major: string | null;
@@ -81,68 +86,73 @@ export const useProfileStore = create<ProfileState>((set) => ({
   error: null,
 
   fetchProfile: async () => {
-    set({ isLoading: true, error: null });
+    const commit = sessionCommit(set);
+    commit({ isLoading: true, error: null });
     try {
       const response = await apiClient.get('/profiles');
-      set({ profile: response.data.data, error: null });
+      commit({ profile: response.data.data, error: null });
     } catch (error: any) {
       if (error.response?.status === 404) {
-        set({ profile: null, error: null });
+        commit({ profile: null, error: null });
       } else {
-        set({ error: error.response?.data?.message || 'Failed to fetch profile' });
+        commit({ error: error.response?.data?.message || 'Failed to fetch profile' });
       }
     } finally {
-      set({ isLoading: false });
+      commit({ isLoading: false });
     }
   },
 
   updateProfile: async (data: Partial<ProfileData>) => {
-    set({ isSaving: true, error: null });
+    const commit = sessionCommit(set);
+    commit({ isSaving: true, error: null });
     try {
       // Try PATCH first (update existing profile)
       const response = await apiClient.patch('/profiles', data);
-      set({ profile: response.data.data, error: null });
+      commit({ profile: response.data.data, error: null });
     } catch (error: any) {
       if (error.response?.status === 404) {
         // Profile doesn't exist yet — create it
         try {
           const createResp = await apiClient.post('/profiles', data);
-          set({ profile: createResp.data.data, error: null });
+          commit({ profile: createResp.data.data, error: null });
         } catch (createError: any) {
-          set({ error: createError.response?.data?.message || 'Failed to create profile' });
+          commit({ error: createError.response?.data?.message || 'Failed to create profile' });
           throw createError;
         }
       } else {
-        set({ error: error.response?.data?.message || 'Failed to update profile' });
+        commit({ error: error.response?.data?.message || 'Failed to update profile' });
         throw error;
       }
     } finally {
-      set({ isSaving: false });
+      commit({ isSaving: false });
     }
   },
 
   fetchSkills: async () => {
-    set({ isLoadingSkills: true });
+    const commit = sessionCommit(set);
+    commit({ isLoadingSkills: true });
     try {
       const response = await apiClient.get('/skills');
-      set({ skills: response.data.data });
+      commit({ skills: response.data.data });
     } catch (error: any) {
       console.error('Failed to fetch skills', error);
     } finally {
-      set({ isLoadingSkills: false });
+      commit({ isLoadingSkills: false });
     }
   },
 
   searchSkillCatalog: async (query: string) => {
+    const commit = sessionCommit(set);
     try {
       const response = await apiClient.get('/skills/catalog', { params: { q: query } });
-      set({ skillCatalog: response.data.data });
+      commit({ skillCatalog: response.data.data });
     } catch (error) {
       console.error('Failed to search skills catalog', error);
     }
   },
 
   addSkill: async (skillId: string, proficiencyLevel: number, yearsExperience?: number) => {
+    const commit = sessionCommit(set);
     try {
       const response = await apiClient.post('/skills', {
         skill_id: skillId,
@@ -150,28 +160,30 @@ export const useProfileStore = create<ProfileState>((set) => ({
         years_experience: yearsExperience ?? null,
       });
       const newSkill: SkillItem = response.data.data;
-      set((state) => ({ skills: [...state.skills, newSkill] }));
+      commit((state) => ({ skills: [...state.skills, newSkill] }));
     } catch (error: any) {
       throw new Error(error.response?.data?.message || 'Failed to add skill');
     }
   },
 
   removeSkill: async (userSkillId: string) => {
+    const commit = sessionCommit(set);
     try {
       await apiClient.delete(`/skills/${userSkillId}`);
-      set((state) => ({ skills: state.skills.filter((s) => s.id !== userSkillId) }));
+      commit((state) => ({ skills: state.skills.filter((s) => s.id !== userSkillId) }));
     } catch (error: any) {
       throw new Error(error.response?.data?.message || 'Failed to remove skill');
     }
   },
 
   updateSkillProficiency: async (userSkillId: string, proficiencyLevel: number) => {
+    const commit = sessionCommit(set);
     try {
       const response = await apiClient.patch(`/skills/${userSkillId}`, {
         proficiency_level: proficiencyLevel,
       });
       const updated: SkillItem = response.data.data;
-      set((state) => ({
+      commit((state) => ({
         skills: state.skills.map((s) => (s.id === userSkillId ? updated : s)),
       }));
     } catch (error: any) {
@@ -185,3 +197,5 @@ export const useProfileStore = create<ProfileState>((set) => ({
     }));
   },
 }));
+
+onSessionReset(() => useProfileStore.setState(useProfileStore.getInitialState()));

@@ -12,34 +12,38 @@ Also manages the career index lifecycle.
 
 from __future__ import annotations
 
-import uuid
-from typing import Any
+import asyncio
+import hashlib
+import json
+from typing import TYPE_CHECKING, Any
 
 import structlog
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundException
 from app.ml.recommender import RecommendationEngine
-from app.ml.seed_data import CAREER_SEED_DATA
 from app.ml.vector_store import CareerVectorStore
+from app.repositories.interest_repository import UserInterestRepository
 from app.repositories.profile_repository import ProfileRepository
 from app.repositories.skill_repository import UserSkillRepository
-from app.repositories.interest_repository import UserInterestRepository
 from app.repositories.twin_repositories import (
     AcademicRecordRepository,
-    CareerRepository,
     CertificationRepository,
     ProjectRepository,
 )
 
+if TYPE_CHECKING:
+    import uuid
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+
 logger = structlog.get_logger(__name__)
 
-import asyncio
 
 # ── Singleton vector store (shared across requests) ───────────────
 _global_vector_store = CareerVectorStore()
 _global_engine = RecommendationEngine(vector_store=_global_vector_store)
 _index_built = False
+_index_signature = None
 _index_lock = asyncio.Lock()
 
 
@@ -49,80 +53,31 @@ def get_recommendation_engine() -> RecommendationEngine:
 
 
 async def ensure_index_built(session: AsyncSession) -> int:
-    """
-    Ensure the FAISS career index is built in a thread-safe manner.
+    """Refresh from the active database catalog under one build lock."""
+    from sqlalchemy import select
 
-    On first call, loads careers from DB (or falls back to seed data)
-    and builds the FAISS index. Subsequent calls are no-ops.
+    from app.models.career import Career
 
-    Returns the number of careers in the index.
-    """
-    global _index_built
-
-    if _index_built and _global_vector_store.is_loaded:
-        return _global_vector_store.size
-
+    global _index_signature, _index_built
     async with _index_lock:
-        if _index_built and _global_vector_store.is_loaded:
-            return _global_vector_store.size
-
-        # Try loading from disk first
-        if _global_vector_store.load():
-            _index_built = True
-            return _global_vector_store.size
-
-
-    # Build from DB careers or seed data
-    career_repo = CareerRepository(session)
-    db_careers = await career_repo.get_all_active(limit=1000)
-
-    if db_careers:
-        career_dicts = [
-            {
-                "id": str(c.id),
-                "title": c.title,
-                "category": c.category,
-                "short_description": c.short_description,
-                "description": c.description,
-                "median_salary_usd": c.median_salary_usd,
-                "salary_range_low": c.salary_range_low,
-                "salary_range_high": c.salary_range_high,
-                "growth_rate_percent": c.growth_rate_percent,
-                "automation_risk_percent": c.automation_risk_percent,
-                "market_demand": c.market_demand,
-                "job_outlook": c.job_outlook,
-                "required_education": c.required_education,
-                "typical_experience_years": c.typical_experience_years,
-                "required_skills": c.required_skills or {},
-                "preferred_skills": c.preferred_skills or {},
-                "required_certifications": c.required_certifications or [],
-                "related_careers": c.related_careers or [],
-                "work_environment": c.work_environment,
-            }
-            for c in db_careers
+        careers = (
+            await session.scalars(
+                select(Career).where(Career.is_active.is_(True)).order_by(Career.id)
+            )
+        ).all()
+        rows = [
+            {c.name: getattr(career, c.name) for c in Career.__table__.columns}
+            for career in careers
         ]
-        logger.info("Building index from DB careers", count=len(career_dicts))
-    else:
-        # Fall back to seed data with deterministic UUIDs
-        career_dicts = [
-            {
-                "id": str(c.get("id") or uuid.uuid5(uuid.NAMESPACE_DNS, c.get("title", "career"))),
-                **c,
-            }
-            for c in CAREER_SEED_DATA
-        ]
-        logger.info("Building index from seed data", count=len(career_dicts))
-
-    count = _global_engine.build_career_index(career_dicts)
-    _index_built = True
-
-    # Try to save to disk for next startup
-    try:
-        _global_vector_store.save()
-    except Exception as exc:
-        logger.warning("Failed to save FAISS index", error=str(exc))
-
-    return count
+        signature = hashlib.sha256(
+            json.dumps(rows, sort_keys=True, default=str).encode()
+        ).hexdigest()
+        if _index_built and signature == _index_signature:
+            return _global_vector_store.size
+        count = _global_engine.build_career_index(rows)
+        _index_signature = signature
+        _index_built = True
+        return count
 
 
 class RecommendationService:
@@ -165,22 +120,22 @@ class RecommendationService:
             return {
                 "recommendations": [],
                 "total_careers_in_index": 0,
-                "message": "Add skills and goals to your profile to generate personalized career matches.",
+                "message": (
+                    "Add skills and goals to your profile to generate personalized "
+                    "career matches."
+                ),
             }
 
         # Load complete profile data
         profile_data = await self._load_twin_data(user_id)
 
         # Run the recommendation engine
-        result = self.engine.recommend(
+        return self.engine.recommend(
             profile_data=profile_data,
             top_k=top_k,
             include_skill_gap=include_skill_gap,
             include_explanation=include_explanation,
         )
-
-        return result
-
 
     async def rebuild_index(self) -> int:
         """Force rebuild the FAISS career index from DB."""
@@ -198,7 +153,6 @@ class RecommendationService:
         profile = await self.profile_repo.get_by_user_id(user_id)
         if not profile:
             raise NotFoundException(message="Profile not found.")
-
 
         # Profile base data
         profile_dict = {

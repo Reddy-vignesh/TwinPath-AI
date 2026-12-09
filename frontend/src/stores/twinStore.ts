@@ -1,3 +1,4 @@
+import { onSessionReset, sessionCommit } from './sessionState';
 import { create } from 'zustand';
 import { apiClient } from '../api/client';
 
@@ -5,6 +6,7 @@ export interface Recommendation {
   rank: number;
   career_id: string;
   similarity_score: number;
+  ranking_score?: number;
   career: {
     title: string;
     category: string;
@@ -55,6 +57,10 @@ export interface SalaryPrediction {
   predicted_salary_mid: number;
   predicted_salary_high: number;
   confidence: string;
+  currency: string;
+  period: string;
+  explanation: string;
+  data_quality: number;
   factors?: Record<string, number>;
 }
 
@@ -70,6 +76,7 @@ interface TwinState {
 
   salaryPredictions: SalaryPrediction[];
   isLoadingSalary: boolean;
+  salaryError: string | null;
 
   fetchRecommendations: () => Promise<void>;
   runSimulation: (mutations: any[]) => Promise<any>;
@@ -89,10 +96,12 @@ export const useTwinStore = create<TwinState>((set, get) => ({
 
   salaryPredictions: [],
   isLoadingSalary: false,
+  salaryError: null,
 
   fetchRecommendations: async () => {
+    const commit = sessionCommit(set);
     if (get().isLoadingRecs) return;
-    set({ isLoadingRecs: true, recsError: null });
+    commit({ isLoadingRecs: true, recsError: null });
     try {
       const response = await apiClient.post('/recommendations', {
         top_k: 10,
@@ -100,29 +109,30 @@ export const useTwinStore = create<TwinState>((set, get) => ({
         include_skill_gap: true,
       });
       const recs = response.data?.data?.recommendations ?? [];
-      set({ recommendations: recs, recsError: null });
+      commit({ recommendations: recs, recsError: null });
     } catch (error: any) {
       console.error('Failed to fetch recommendations', error);
       const msg = error?.response?.data?.message || error?.response?.data?.detail || error?.message || 'Error generating recommendations';
-      set({ recsError: msg });
+      commit({ recommendations: [], recsError: String(msg) });
     } finally {
-      set({ isLoadingRecs: false });
+      commit({ isLoadingRecs: false });
     }
   },
 
   runSimulation: async (mutations: any[]) => {
-    set({ isLoadingSim: true, lastSimulationResult: null });
+    const commit = sessionCommit(set);
+    commit({ isLoadingSim: true, lastSimulationResult: null, simulatedRecommendations: null, simulationImpact: null });
     try {
       const response = await apiClient.post('/simulations', { mutations, top_k: 10 });
       const result = response.data.data;
-      const rawSimCareers = result.simulated?.top_careers ?? [];
+      const rawSimCareers = result.simulated?.recommendations ?? [];
       const simulated = rawSimCareers.map((c: any) => ({
         ...c,
         career: { title: c.title, category: c.category ?? '', ...c.career },
       }));
       const impact = result.impact?.summary ?? null;
 
-      set({
+      commit({
         simulatedRecommendations: simulated,
         simulationImpact: impact,
         lastSimulationResult: result,
@@ -134,20 +144,22 @@ export const useTwinStore = create<TwinState>((set, get) => ({
       console.error('Failed to run simulation', error);
       return null;
     } finally {
-      set({ isLoadingSim: false });
+      commit({ isLoadingSim: false });
     }
   },
 
   fetchSalaryPredictions: async (careerIds?: string[]) => {
-    set({ isLoadingSalary: true });
+    const commit = sessionCommit(set);
+    commit({ isLoadingSalary: true, salaryError: null });
     try {
       const body = careerIds && careerIds.length > 0 ? { career_ids: careerIds } : {};
       const response = await apiClient.post('/salary-predictions', body);
-      set({ salaryPredictions: response.data.data.predictions ?? [] });
+      commit({ salaryPredictions: response.data.data.predictions ?? [] });
     } catch (error) {
       console.error('Failed to fetch salary predictions', error);
+      commit({ salaryPredictions: [], salaryError: 'Unable to load salary estimates. Please retry.' });
     } finally {
-      set({ isLoadingSalary: false });
+      commit({ isLoadingSalary: false });
     }
   },
 
@@ -155,3 +167,5 @@ export const useTwinStore = create<TwinState>((set, get) => ({
     set({ simulatedRecommendations: null, simulationImpact: null, lastSimulationResult: null });
   },
 }));
+
+onSessionReset(() => useTwinStore.setState(useTwinStore.getInitialState()));

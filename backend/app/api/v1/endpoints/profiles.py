@@ -7,7 +7,8 @@ CRUD for the student profile + twin completeness scoring.
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from datetime import UTC
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,9 +32,7 @@ async def create_profile(
     current_user: TokenPayload = Depends(get_current_user),
     service: ProfileService = Depends(_get_service),
 ) -> dict[str, Any]:
-    profile = await service.create_profile(
-        user_id=uuid.UUID(current_user.sub), data=payload
-    )
+    profile = await service.create_profile(user_id=uuid.UUID(current_user.sub), data=payload)
     return success_response(
         data=ProfileRead.model_validate(profile).model_dump(mode="json"),
         message="Profile created successfully.",
@@ -58,9 +57,7 @@ async def update_profile(
     current_user: TokenPayload = Depends(get_current_user),
     service: ProfileService = Depends(_get_service),
 ) -> dict[str, Any]:
-    profile = await service.update_profile(
-        user_id=uuid.UUID(current_user.sub), data=payload
-    )
+    profile = await service.update_profile(user_id=uuid.UUID(current_user.sub), data=payload)
     return success_response(
         data=ProfileRead.model_validate(profile).model_dump(mode="json"),
         message="Profile updated.",
@@ -92,18 +89,19 @@ async def export_user_data(
     session: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """
-    Exports all user data, profile evidence, calibrated skills, and vector twin metrics in JSON format.
+    Exports profile evidence and related records in JSON format.
     """
-    from app.repositories.user_repository import UserRepository
+    from datetime import datetime
+
     from app.repositories.skill_repository import UserSkillRepository
-    from datetime import datetime, timezone
+    from app.repositories.user_repository import UserRepository
 
     user_id = uuid.UUID(current_user.sub)
     user_repo = UserRepository(session)
     skill_repo = UserSkillRepository(session)
 
     user = await user_repo.get_by_id(user_id)
-    profile = await service.get_profile(user_id)
+    profile = await service.profile_repo.get_by_user_id(user_id)
     skills = []
     if profile:
         skills = await skill_repo.get_by_profile(profile.id)
@@ -111,7 +109,7 @@ async def export_user_data(
     export_payload = {
         "export_metadata": {
             "platform": "TwinPath AI",
-            "exported_at": datetime.now(timezone.utc).isoformat(),
+            "exported_at": datetime.now(UTC).isoformat(),
             "user_id": str(user_id),
             "version": "1.0-GDPR",
         },
@@ -121,18 +119,55 @@ async def export_user_data(
             "last_name": user.last_name if user else "",
             "role": current_user.role,
         },
-        "student_profile": ProfileRead.model_validate(profile).model_dump(mode="json") if profile else None,
+        "student_profile": (
+            ProfileRead.model_validate(profile).model_dump(mode="json") if profile else None
+        ),
         "calibrated_skills": [
             {
                 "skill_id": str(s.skill_id),
                 "skill_name": s.skill.name if getattr(s, "skill", None) else "Skill",
                 "proficiency_level": s.proficiency_level,
-                "verified": s.verified,
+                "verified": False,
+                "application_contexts": s.application_contexts,
                 "source": s.source,
             }
             for s in skills
         ],
     }
+
+    from fastapi.encoders import jsonable_encoder
+    from sqlalchemy import inspect, select
+
+    from app.models.academic import CourseGrade
+
+    def export_row(row: Any) -> dict[str, Any]:
+        return cast(
+            "dict[str, Any]",
+            jsonable_encoder(
+                {column.key: getattr(row, column.key) for column in inspect(type(row)).column_attrs}
+            ),
+        )
+
+    if profile:
+        for section in [
+            "interests",
+            "academic_records",
+            "certifications",
+            "projects",
+            "psychometric_assessments",
+        ]:
+            export_payload[section] = [export_row(row) for row in getattr(profile, section)]
+        academic_ids = [row.id for row in profile.academic_records]
+        grades = (
+            (
+                await session.execute(
+                    select(CourseGrade).where(CourseGrade.academic_record_id.in_(academic_ids))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        export_payload["course_grades"] = [export_row(row) for row in grades]
 
     return success_response(
         data=export_payload,
@@ -149,20 +184,7 @@ async def erase_user_data(
     """
     Permanently erases all profile evidence, skills, and simulations from the database.
     """
-    from app.repositories.twin_repositories import UserSkillRepository
-    from sqlalchemy import delete
-    from app.models.profile import StudentProfile
-    from app.models.skill import UserSkill
-
-    user_id = uuid.UUID(current_user.sub)
-
-    # 1. Delete all user skills
-    await session.execute(delete(UserSkill).where(UserSkill.user_id == user_id))
-
-    # 2. Delete profile
-    await session.execute(delete(StudentProfile).where(StudentProfile.user_id == user_id))
-
-    await session.commit()
+    await service.delete_profile(uuid.UUID(current_user.sub))
 
     return success_response(
         data=None,

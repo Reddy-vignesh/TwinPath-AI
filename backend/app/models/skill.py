@@ -12,8 +12,13 @@ skill-based analytics across the platform.
 from __future__ import annotations
 
 import uuid
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.models.profile import StudentProfile
 
 from sqlalchemy import (
+    JSON,
     Float,
     ForeignKey,
     Index,
@@ -22,17 +27,14 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.constants import (
     NAME_MAX_LENGTH,
-    PROFICIENCY_MAX,
     PROFICIENCY_MIN,
-    TITLE_MAX_LENGTH,
     SkillCategory,
 )
-from app.models.base import Base, GUID, TimestampMixin, UUIDMixin
+from app.models.base import GUID, Base, TimestampMixin, UUIDMixin
 
 
 class Skill(UUIDMixin, TimestampMixin, Base):
@@ -55,21 +57,17 @@ class Skill(UUIDMixin, TimestampMixin, Base):
         nullable=False,
         default=SkillCategory.OTHER.value,
     )
-    description: Mapped[str | None] = mapped_column(
-        Text, nullable=True
-    )
-    is_verified: Mapped[bool] = mapped_column(
-        nullable=False, default=True
-    )
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_verified: Mapped[bool] = mapped_column(nullable=False, default=True)
 
     # ── Relationships ──────────────────────────────────────────
-    user_skills: Mapped[list["UserSkill"]] = relationship(
-        "UserSkill", back_populates="skill", lazy="noload",
+    user_skills: Mapped[list[UserSkill]] = relationship(
+        "UserSkill",
+        back_populates="skill",
+        lazy="noload",
     )
 
-    __table_args__ = (
-        Index("ix_skills_category", "category"),
-    )
+    __table_args__ = (Index("ix_skills_category", "category"),)
 
     def __repr__(self) -> str:
         return f"<Skill(id={self.id}, name={self.name}, category={self.category})>"
@@ -95,27 +93,25 @@ class UserSkill(UUIDMixin, TimestampMixin, Base):
         ForeignKey("skills.id", ondelete="CASCADE"),
         nullable=False,
     )
+    application_contexts: Mapped[list[Any] | None] = mapped_column(JSON())
     proficiency_level: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
         default=PROFICIENCY_MIN,
     )
-    years_experience: Mapped[float | None] = mapped_column(
-        Float, nullable=True
-    )
-    is_primary: Mapped[bool] = mapped_column(
-        nullable=False, default=False
-    )
-    source: Mapped[str | None] = mapped_column(
-        String(50), nullable=True
-    )
+    years_experience: Mapped[float | None] = mapped_column(Float, nullable=True)
+    is_primary: Mapped[bool] = mapped_column(nullable=False, default=False)
+    source: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
     # ── Relationships ──────────────────────────────────────────
-    profile: Mapped["StudentProfile"] = relationship(  # noqa: F821
-        "StudentProfile", back_populates="skills",
+    profile: Mapped[StudentProfile] = relationship(
+        "StudentProfile",
+        back_populates="skills",
     )
     skill: Mapped[Skill] = relationship(
-        "Skill", back_populates="user_skills", lazy="selectin",
+        "Skill",
+        back_populates="user_skills",
+        lazy="selectin",
     )
 
     __table_args__ = (

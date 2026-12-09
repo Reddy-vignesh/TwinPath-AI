@@ -13,12 +13,14 @@ Security guarantees:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+import secrets
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import structlog
 from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import delete, update
 
-from app.config import Settings
 from app.core.constants import UserRole
 from app.core.exceptions import ConflictException, UnauthorizedException
 from app.core.security import (
@@ -28,16 +30,16 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
-from app.models.user import User
-from app.repositories.user_repository import RefreshTokenRepository, UserRepository
-from app.schemas.auth import TokenResponse
+from app.models.auth_limit import AuthLimit
+from app.models.user import RefreshToken, User
+from app.schemas.auth import LEGACY_PASSWORDS, TokenResponse
+from app.services.auth_limits import reserve
+
+if TYPE_CHECKING:
+    from app.config import Settings
+    from app.repositories.user_repository import RefreshTokenRepository, UserRepository
 
 logger = structlog.get_logger(__name__)
-# ── Account Lockout Tracker ──────────────────────────────────────────
-# Locks accounts after 5 failed password attempts for 15 minutes.
-_failed_login_log: dict[str, list[float]] = {}
-MAX_FAILED_LOGIN_ATTEMPTS = 5
-LOCKOUT_WINDOW_SECONDS = 900  # 15 minutes
 
 
 class AuthService:
@@ -81,9 +83,7 @@ class AuthService:
         """
         # Check for existing email
         if await self._user_repo.email_exists(email):
-            raise ConflictException(
-                message="An account with this email already exists."
-            )
+            raise ConflictException(message="An account with this email already exists.")
 
         # Hash password in thread pool (CPU-bound)
         hashed = await run_in_threadpool(hash_password, password)
@@ -96,7 +96,7 @@ class AuthService:
             last_name=last_name,
             role=UserRole.STUDENT.value,
             is_active=True,
-            email_verified=False,
+            email_verified=True,
         )
         user = await self._user_repo.create(user)
 
@@ -134,38 +134,24 @@ class AuthService:
             UnauthorizedException: If credentials are invalid or account is locked.
         """
         email_key = email.lower().strip()
-        now_ts = datetime.now(UTC).timestamp()
-
-        # Check account lockout status
-        attempts = [t for t in _failed_login_log.get(email_key, []) if now_ts - t < LOCKOUT_WINDOW_SECONDS]
-        _failed_login_log[email_key] = attempts
-        if len(attempts) >= MAX_FAILED_LOGIN_ATTEMPTS:
-            remaining_mins = max(1, int((LOCKOUT_WINDOW_SECONDS - (now_ts - attempts[0])) / 60))
-            logger.warning("account_locked_failed_attempts", email=email_key, attempts=len(attempts))
-            raise UnauthorizedException(
-                message=f"Too many failed login attempts. Account temporarily locked for {remaining_mins} minutes for your security."
-            )
+        key = await reserve(self._user_repo.session, "login", email_key, 5, 900)
 
         # Fetch user
-        user = await self._user_repo.get_by_email(email)
+        user = await self._user_repo.get_by_email(email_key)
         if user is None:
-            _failed_login_log[email_key].append(now_ts)
             raise UnauthorizedException(message="Invalid email or password.")
 
         # Check account status
-        if not user.is_active:
-            raise UnauthorizedException(message="Account is deactivated.")
+        if not user.is_active or password in LEGACY_PASSWORDS:
+            raise UnauthorizedException(message="Invalid email or password.")
 
         # Verify password in thread pool (CPU-bound)
-        is_valid = await run_in_threadpool(
-            verify_password, password, user.hashed_password
-        )
+        is_valid = await run_in_threadpool(verify_password, password, user.hashed_password)
         if not is_valid:
-            _failed_login_log[email_key].append(now_ts)
             raise UnauthorizedException(message="Invalid email or password.")
 
         # Clear failed attempts upon successful login
-        _failed_login_log.pop(email_key, None)
+        await self._user_repo.session.execute(delete(AuthLimit).where(AuthLimit.key == key))
 
         # Update last login
         await self._user_repo.update_last_login(user.id)
@@ -180,6 +166,7 @@ class AuthService:
         Authenticate a guest user. Generates a new transient user and profile.
         """
         import uuid
+
         from app.models.profile import StudentProfile
 
         # Generate unique guest email
@@ -187,7 +174,7 @@ class AuthService:
         email = f"guest_{guest_uuid}@example.com"
 
         # Generate placeholder password
-        raw_password = f"GuestPass_{uuid.uuid4().hex[:8]}"
+        raw_password = secrets.token_urlsafe(32)
         hashed = await run_in_threadpool(hash_password, raw_password)
 
         # Create guest user
@@ -217,109 +204,91 @@ class AuthService:
 
     async def showcase_demo_login(self) -> TokenResponse:
         """
-        Authenticate or initialize the permanent Showcase Demo User with a rich pre-loaded Twin profile.
+        Create an isolated demo account with a populated Twin profile.
         """
         import datetime
-        from app.models.profile import StudentProfile
-        from app.models.academic import AcademicRecord
-        from app.models.certification import Certification
-        from app.models.project import Project
-        from app.models.interest import UserInterest, Interest
-        from app.models.skill import Skill, UserSkill
+
         from sqlalchemy import select
 
-        demo_email = "demo@decisiontwin.ai"
-        user = await self._user_repo.get_by_email(demo_email)
+        from app.models.academic import AcademicRecord
+        from app.models.certification import Certification
+        from app.models.profile import StudentProfile
+        from app.models.project import Project
+        from app.models.skill import Skill, UserSkill
 
-        if not user:
-            raw_password = "DemoTwin2026!"
-            hashed = await run_in_threadpool(hash_password, raw_password)
-            user = User(
+        demo_email = f"demo_{secrets.token_hex(16)}@example.com"
+        user = await self._user_repo.create(
+            User(
                 email=demo_email,
-                hashed_password=hashed,
+                hashed_password="!",  # noqa: S106 - disables password authentication
                 first_name="Alex Vignesh",
                 last_name="(AI Lead Showcase)",
                 role=UserRole.STUDENT.value,
                 is_active=True,
-                email_verified=True,
+                email_verified=False,
             )
-            user = await self._user_repo.create(user)
-
-        # Retrieve or create profile
-        stmt = select(StudentProfile).where(StudentProfile.user_id == user.id)
-        res = await self._user_repo._session.execute(stmt)
-        profile = res.scalar_one_or_none()
-
-        if not profile:
-            profile = StudentProfile(
-                user_id=user.id,
-                date_of_birth=datetime.date(2003, 5, 14),
-                gender="Male",
-                location="Hyderabad, India",
-                bio="AI Systems Engineer & Predictive Intelligence Researcher. Specializing in Deep Learning, Vector Search, FastAPI microservices, and System Architecture.",
-                phone="+91 9876543210",
-                linkedin_url="https://linkedin.com/in/alex-vignesh-ai",
-                github_url="https://github.com/alex-vignesh-ai",
-                portfolio_url="https://alexvignesh.ai",
-                highest_degree="B.Tech in Artificial Intelligence & Data Science",
-                current_major="Computer Science & Artificial Intelligence",
-                current_university="Institute of Artificial Intelligence & Technology",
-                current_cgpa=8.9,
-                graduation_year=2025,
-                career_goal_primary="AI & Machine Learning Lead",
-                career_goal_secondary="Cloud Solutions Architect",
-                preferred_industry="Artificial Intelligence & Enterprise Cloud",
-                preferred_work_style="Hybrid",
-                willing_to_relocate=True,
-                twin_completeness_score=0.95,
-                total_skills_count=10,
-                total_projects_count=3,
-                total_certifications_count=2,
-            )
-            self._user_repo._session.add(profile)
-            await self._user_repo._session.flush()
-        else:
-            profile.date_of_birth = datetime.date(2003, 5, 14)
-            profile.gender = "Male"
-            profile.location = "Hyderabad, India"
-            profile.bio = "AI Systems Engineer & Predictive Intelligence Researcher. Specializing in Deep Learning, Vector Search, FastAPI microservices, and System Architecture."
-            profile.phone = "+91 9876543210"
-            profile.linkedin_url = "https://linkedin.com/in/alex-vignesh-ai"
-            profile.github_url = "https://github.com/alex-vignesh-ai"
-            profile.portfolio_url = "https://alexvignesh.ai"
-            profile.highest_degree = "B.Tech in Artificial Intelligence & Data Science"
-            profile.current_major = "Computer Science & Artificial Intelligence"
-            profile.current_university = "Institute of Artificial Intelligence & Technology"
-            profile.current_cgpa = 8.9
-            profile.graduation_year = 2025
-            profile.career_goal_primary = "AI & Machine Learning Lead"
-            profile.career_goal_secondary = "Cloud Solutions Architect"
-            profile.preferred_industry = "Artificial Intelligence & Enterprise Cloud"
-            profile.preferred_work_style = "Hybrid"
-            profile.willing_to_relocate = True
-            profile.twin_completeness_score = 0.95
-            profile.total_skills_count = 10
-            profile.total_projects_count = 3
-            profile.total_certifications_count = 2
-            await self._user_repo._session.flush()
+        )
+        profile = StudentProfile(
+            user_id=user.id,
+            date_of_birth=datetime.date(2003, 5, 14),
+            gender="Male",
+            location="Hyderabad, India",
+            bio=(
+                "AI Systems Engineer & Predictive Intelligence Researcher. "
+                "Specializing in Deep Learning, Vector Search, FastAPI "
+                "microservices, and System Architecture."
+            ),
+            phone="+91 9876543210",
+            linkedin_url="https://linkedin.com/in/alex-vignesh-ai",
+            github_url="https://github.com/alex-vignesh-ai",
+            portfolio_url="https://alexvignesh.ai",
+            highest_degree="B.Tech in Artificial Intelligence & Data Science",
+            current_major="Computer Science & Artificial Intelligence",
+            current_university="Institute of Artificial Intelligence & Technology",
+            current_cgpa=8.9,
+            graduation_year=2025,
+            career_goal_primary="AI & Machine Learning Lead",
+            career_goal_secondary="Cloud Solutions Architect",
+            preferred_industry="Artificial Intelligence & Enterprise Cloud",
+            preferred_work_style="Hybrid",
+            willing_to_relocate=True,
+            twin_completeness_score=0.95,
+            total_skills_count=10,
+            total_projects_count=2,
+            total_certifications_count=2,
+        )
+        self._user_repo._session.add(profile)
+        await self._user_repo._session.flush()
 
         # 1. Master Skill Catalog & UserSkills Seeding
-        DEFAULT_SKILLS = [
+        default_skills = [
             ("Python", "technical", "Core programming language for AI & Data Science"),
             ("PyTorch", "technical", "Deep Learning framework for predictive modeling"),
             ("FastAPI", "technical", "High-performance async microservices web framework"),
             ("Machine Learning", "technical", "Predictive modeling and statistical learning"),
             ("System Architecture", "technical", "Designing scalable distributed software systems"),
-            ("AWS & Cloud Infrastructure", "technical", "Cloud deployment, EC2, S3, and serverless"),
+            (
+                "AWS & Cloud Infrastructure",
+                "technical",
+                "Cloud deployment, EC2, S3, and serverless",
+            ),
             ("SQL & Vector Databases", "technical", "PostgreSQL, PGVector, and relational queries"),
-            ("Data Structures & Algorithms", "technical", "Algorithmic problem solving and optimization"),
+            (
+                "Data Structures & Algorithms",
+                "technical",
+                "Algorithmic problem solving and optimization",
+            ),
             ("Git & CI/CD", "technical", "Version control, GitHub Actions, automated pipelines"),
-            ("Communication & Leadership", "soft_skills", "Cross-functional team leading and project management"),
+            (
+                "Communication & Leadership",
+                "soft_skills",
+                "Cross-functional team leading and project management",
+            ),
         ]
 
         try:
             sk_map = {}
-            for name, cat, desc in DEFAULT_SKILLS:
+            for name, cat, desc in default_skills:
                 s_stmt = select(Skill).where(Skill.name == name)
                 s_res = await self._user_repo._session.execute(s_stmt)
                 sk = s_res.scalar_one_or_none()
@@ -335,14 +304,20 @@ class AuthService:
 
             if not existing_user_skills:
                 for name, sk_obj in sk_map.items():
-                    self._user_repo._session.add(UserSkill(
-                        profile_id=profile.id,
-                        skill_id=sk_obj.id,
-                        proficiency_level=8 if name in ["Python", "FastAPI", "Data Structures & Algorithms"] else 7,
-                        years_experience=2.5,
-                        is_primary=True,
-                        source="showcase_demo"
-                    ))
+                    self._user_repo._session.add(
+                        UserSkill(
+                            profile_id=profile.id,
+                            skill_id=sk_obj.id,
+                            proficiency_level=(
+                                8
+                                if name in ["Python", "FastAPI", "Data Structures & Algorithms"]
+                                else 7
+                            ),
+                            years_experience=2.5,
+                            is_primary=True,
+                            source="showcase_demo",
+                        )
+                    )
                 await self._user_repo._session.flush()
         except Exception as e:
             logger.warning("Skill seed error", error=str(e))
@@ -352,17 +327,19 @@ class AuthService:
             ac_stmt = select(AcademicRecord).where(AcademicRecord.profile_id == profile.id)
             ac_res = await self._user_repo._session.execute(ac_stmt)
             if not ac_res.scalars().all():
-                self._user_repo._session.add(AcademicRecord(
-                    profile_id=profile.id,
-                    institution="Institute of Artificial Intelligence & Technology",
-                    degree="B.Tech",
-                    major="Artificial Intelligence & Data Science",
-                    cgpa=8.9,
-                    max_cgpa=10.0,
-                    start_date=datetime.date(2021, 8, 1),
-                    end_date=datetime.date(2025, 6, 30),
-                    is_current=True,
-                ))
+                self._user_repo._session.add(
+                    AcademicRecord(
+                        profile_id=profile.id,
+                        institution="Institute of Artificial Intelligence & Technology",
+                        degree="B.Tech",
+                        major="Artificial Intelligence & Data Science",
+                        cgpa=8.9,
+                        max_cgpa=10.0,
+                        start_date=datetime.date(2021, 8, 1),
+                        end_date=datetime.date(2025, 6, 30),
+                        is_current=True,
+                    )
+                )
                 await self._user_repo._session.flush()
         except Exception as e:
             logger.warning("Academic seed warning", error=str(e))
@@ -372,20 +349,24 @@ class AuthService:
             ct_stmt = select(Certification).where(Certification.profile_id == profile.id)
             ct_res = await self._user_repo._session.execute(ct_stmt)
             if not ct_res.scalars().all():
-                self._user_repo._session.add(Certification(
-                    profile_id=profile.id,
-                    name="AWS Certified Machine Learning - Specialty",
-                    issuing_organization="Amazon Web Services",
-                    issue_date=datetime.date(2024, 6, 15),
-                    is_verified=True,
-                ))
-                self._user_repo._session.add(Certification(
-                    profile_id=profile.id,
-                    name="Deep Learning Specialization",
-                    issuing_organization="Coursera / DeepLearning.AI",
-                    issue_date=datetime.date(2023, 11, 10),
-                    is_verified=True,
-                ))
+                self._user_repo._session.add(
+                    Certification(
+                        profile_id=profile.id,
+                        name="AWS Certified Machine Learning - Specialty",
+                        issuing_organization="Amazon Web Services",
+                        issue_date=datetime.date(2024, 6, 15),
+                        is_verified=True,
+                    )
+                )
+                self._user_repo._session.add(
+                    Certification(
+                        profile_id=profile.id,
+                        name="Deep Learning Specialization",
+                        issuing_organization="Coursera / DeepLearning.AI",
+                        issue_date=datetime.date(2023, 11, 10),
+                        is_verified=True,
+                    )
+                )
                 await self._user_repo._session.flush()
         except Exception as e:
             logger.warning("Cert seed warning", error=str(e))
@@ -395,28 +376,42 @@ class AuthService:
             pj_stmt = select(Project).where(Project.profile_id == profile.id)
             pj_res = await self._user_repo._session.execute(pj_stmt)
             if not pj_res.scalars().all():
-                self._user_repo._session.add(Project(
-                    profile_id=profile.id,
-                    title="Decision Twin AI Engine",
-                    description="Autonomous digital twin platform with vector similarity search and salary predictions.",
-                    role="Lead AI Architect",
-                    technologies=["Python", "FastAPI", "PyTorch", "React", "PostgreSQL"],
-                    is_ongoing=True,
-                ))
-                self._user_repo._session.add(Project(
-                    profile_id=profile.id,
-                    title="Realtime Vector Search & RAG System",
-                    description="Distributed vector embedding pipeline handling 100k+ similarity searches per second.",
-                    role="Backend Systems Developer",
-                    technologies=["Python", "FAISS", "Docker", "Redis"],
-                    is_ongoing=False,
-                ))
+                self._user_repo._session.add(
+                    Project(
+                        profile_id=profile.id,
+                        title="Decision Twin AI Engine",
+                        description=(
+                            "Autonomous digital twin platform with vector similarity search "
+                            "and salary predictions."
+                        ),
+                        role="Lead AI Architect",
+                        technologies=["Python", "FastAPI", "PyTorch", "React", "PostgreSQL"],
+                        is_ongoing=True,
+                    )
+                )
+                self._user_repo._session.add(
+                    Project(
+                        profile_id=profile.id,
+                        title="Realtime Vector Search & RAG System",
+                        description=(
+                            "Distributed vector embedding pipeline handling 100k+ similarity "
+                            "searches per second."
+                        ),
+                        role="Backend Systems Developer",
+                        technologies=["Python", "FAISS", "Docker", "Redis"],
+                        is_ongoing=False,
+                    )
+                )
                 await self._user_repo._session.flush()
         except Exception as e:
             logger.warning("Project seed warning", error=str(e))
 
-        await self._user_repo._session.commit()
-        logger.info("Showcase demo user logged in with full sub-entities", user_id=str(user.id), email=demo_email)
+        await self._user_repo._session.flush()
+        logger.info(
+            "Showcase demo user logged in with full sub-entities",
+            user_id=str(user.id),
+            email=demo_email,
+        )
         return await self._generate_token_pair(user)
 
     async def refresh(self, refresh_token: str) -> TokenResponse:
@@ -438,7 +433,7 @@ class AuthService:
         # Decode and validate
         payload = decode_token(refresh_token, self._settings)
 
-        if payload.get("type") != "refresh":
+        if payload.get("type") != "refresh" or payload.get("ver") != 2:
             raise UnauthorizedException(message="Invalid token type.")
 
         jti = payload.get("jti", "")
@@ -448,19 +443,28 @@ class AuthService:
         if token_record is None:
             raise UnauthorizedException(message="Refresh token not found.")
 
-        if token_record.is_revoked:
+        if str(token_record.user_id) != payload["sub"]:
+            raise UnauthorizedException(message="Invalid session.")
+        claimed = await self._user_repo.session.scalar(
+            update(RefreshToken)
+            .where(
+                RefreshToken.token_jti == jti,
+                RefreshToken.is_revoked.is_(False),
+                RefreshToken.expires_at > datetime.now(UTC),
+            )
+            .values(is_revoked=True)
+            .returning(RefreshToken.id)
+            .execution_options(synchronize_session="fetch")
+        )
+        if claimed is None:
             # Potential token replay — revoke all tokens for this user
             await self._refresh_token_repo.revoke_all_for_user(token_record.user_id)
+            await self._user_repo.session.commit()
             logger.warning(
                 "Refresh token replay detected, all tokens revoked",
                 user_id=str(token_record.user_id),
             )
-            raise UnauthorizedException(
-                message="Token has been revoked. Please log in again."
-            )
-
-        # Revoke the used refresh token (single-use rotation)
-        await self._refresh_token_repo.revoke_by_jti(jti)
+            raise UnauthorizedException(message="Token has been revoked. Please log in again.")
 
         # Fetch user
         user = await self._user_repo.get_by_id(token_record.user_id)
@@ -513,13 +517,6 @@ class AuthService:
         Returns:
             TokenResponse with both tokens and metadata.
         """
-        # Create access token
-        access_token = create_access_token(
-            subject=str(user.id),
-            role=user.role,
-            settings=self._settings,
-        )
-
         # Create refresh token
         refresh_token = create_refresh_token(
             subject=str(user.id),
@@ -530,6 +527,12 @@ class AuthService:
         refresh_payload = decode_token(refresh_token, self._settings)
         expires_at = datetime.fromtimestamp(refresh_payload["exp"], tz=UTC)
 
+        access_token = create_access_token(
+            subject=str(user.id),
+            role=user.role,
+            settings=self._settings,
+            extra_claims={"sid": refresh_payload["jti"]},
+        )
         # Store refresh token in database
         await self._refresh_token_repo.create_token(
             user_id=user.id,
@@ -548,7 +551,7 @@ class AuthService:
         return TokenResponse(
             access_token=access_token,
             refresh_token=refresh_token,
-            token_type="bearer",
+            token_type="bearer",  # noqa: S106 - protocol label, not a credential
             expires_in=self._settings.access_token_expire_minutes * 60,
             user=user_dict,
         )

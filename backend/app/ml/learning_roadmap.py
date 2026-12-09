@@ -144,36 +144,42 @@ class LearningRoadmapGenerator:
 
             if foundation:
                 phase_skills = self._build_phase_skills(foundation, hours_per_week)
-                phases.append({
-                    "phase_number": len(phases) + 1,
-                    "name": "Foundation — Core Required Skills",
-                    "description": "Build foundational proficiency in critical skills",
-                    "priority": "critical",
-                    "skills": phase_skills,
-                    "estimated_weeks": sum(s["estimated_weeks"] for s in phase_skills),
-                })
+                phases.append(
+                    {
+                        "phase_number": len(phases) + 1,
+                        "name": "Foundation — Core Required Skills",
+                        "description": "Build foundational proficiency in critical skills",
+                        "priority": "critical",
+                        "skills": phase_skills,
+                        "estimated_weeks": sum(s["estimated_weeks"] for s in phase_skills),
+                    }
+                )
 
             if intermediate:
                 phase_skills = self._build_phase_skills(intermediate, hours_per_week)
-                phases.append({
-                    "phase_number": len(phases) + 1,
-                    "name": "Growth — Required Skill Strengthening",
-                    "description": "Deepen proficiency in required skills",
-                    "priority": "high",
-                    "skills": phase_skills,
-                    "estimated_weeks": sum(s["estimated_weeks"] for s in phase_skills),
-                })
+                phases.append(
+                    {
+                        "phase_number": len(phases) + 1,
+                        "name": "Growth — Required Skill Strengthening",
+                        "description": "Deepen proficiency in required skills",
+                        "priority": "high",
+                        "skills": phase_skills,
+                        "estimated_weeks": sum(s["estimated_weeks"] for s in phase_skills),
+                    }
+                )
 
         if preferred:
             phase_skills = self._build_phase_skills(preferred[:5], hours_per_week)
-            phases.append({
-                "phase_number": len(phases) + 1,
-                "name": "Enhancement — Preferred Skills",
-                "description": "Learn preferred skills to stand out",
-                "priority": "medium",
-                "skills": phase_skills,
-                "estimated_weeks": sum(s["estimated_weeks"] for s in phase_skills),
-            })
+            phases.append(
+                {
+                    "phase_number": len(phases) + 1,
+                    "name": "Enhancement — Preferred Skills",
+                    "description": "Learn preferred skills to stand out",
+                    "priority": "medium",
+                    "skills": phase_skills,
+                    "estimated_weeks": sum(s["estimated_weeks"] for s in phase_skills),
+                }
+            )
 
         return phases
 
@@ -199,46 +205,46 @@ class LearningRoadmapGenerator:
             adjusted_weeks = max(1, min(adjusted_weeks, 52))
 
             # Resources
-            resources = RESOURCE_SUGGESTIONS.get(
-                category, RESOURCE_SUGGESTIONS.get("other", [])
-            )
+            resources = RESOURCE_SUGGESTIONS.get(category, RESOURCE_SUGGESTIONS.get("other", []))
 
-            skills.append({
-                "skill_name": skill_name,
-                "current_level": current,
-                "target_level": target,
-                "gap": gap_size,
-                "category": category,
-                "estimated_weeks": adjusted_weeks,
-                "learning_level": level,
-                "is_required": gap.get("is_required", False),
-                "suggested_resources": resources or [],
-            })
+            skills.append(
+                {
+                    "skill_name": skill_name,
+                    "current_level": current,
+                    "target_level": target,
+                    "gap": gap_size,
+                    "category": category,
+                    "estimated_weeks": adjusted_weeks,
+                    "learning_level": level,
+                    "is_required": gap.get("is_required", False),
+                    "suggested_resources": resources or [],
+                }
+            )
 
         return skills
 
-    def _create_milestones(
-        self, phases: list[dict[str, Any]]
-    ) -> list[dict[str, Any]]:
+    def _create_milestones(self, phases: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Create milestone checkpoints from phases."""
         milestones = []
         cumulative_weeks = 0
 
         for phase in phases:
             cumulative_weeks += phase["estimated_weeks"]
-            milestones.append({
-                "week": cumulative_weeks,
-                "title": f"Complete {phase['name']}",
-                "description": (
-                    f"Master {len(phase['skills'])} skills: "
-                    + ", ".join(s["skill_name"] for s in phase["skills"][:3])
-                    + ("..." if len(phase["skills"]) > 3 else "")
-                ),
-                "checkpoint": (
-                    "Build a project demonstrating these skills"
-                    if phase["priority"] in ("critical", "high")
-                    else "Add skills to your profile"
-                ),
-            })
+            milestones.append(
+                {
+                    "week": cumulative_weeks,
+                    "title": f"Complete {phase['name']}",
+                    "description": (
+                        f"Master {len(phase['skills'])} skills: "
+                        + ", ".join(s["skill_name"] for s in phase["skills"][:3])
+                        + ("..." if len(phase["skills"]) > 3 else "")
+                    ),
+                    "checkpoint": (
+                        "Build a project demonstrating these skills"
+                        if phase["priority"] in ("critical", "high")
+                        else "Add skills to your profile"
+                    ),
+                }
+            )
 
         return milestones

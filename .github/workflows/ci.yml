@@ -1,0 +1,165 @@
+# ====================================================================
+# Decision Twin AI — CI Pipeline
+# ====================================================================
+
+name: CI
+
+on:
+  push:
+    branches: [main, develop, staging]
+  pull_request:
+    branches: [main, staging]
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "24"
+
+jobs:
+  # ── Backend Lint & Type Check ────────────────────────────────────
+  backend-lint:
+    name: Backend Lint & Type Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Ruff lint
+        run: ruff check app/
+
+      - name: Black format check
+        run: black --check app/
+
+      - name: Mypy type check
+        run: mypy app/ --ignore-missing-imports
+
+  # ── Backend Tests ────────────────────────────────────────────────
+  backend-test:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      JWT_SECRET_KEY: test-secret-key-minimum-32-characters-long-for-ci
+      APP_ENV: testing
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests with coverage
+        run: pytest --cov=app --cov-report=xml --cov-report=term-missing
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: backend/coverage.xml
+          fail_ci_if_error: false
+
+  # ── Docker Build ─────────────────────────────────────────────────
+  docker-build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: [backend-test, frontend-check, postgres-migrations]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create private-file canaries
+        run: |
+          touch backend/.env.stage1-ci-canary backend/stage1-ci-canary.db
+          touch backend/app/.env.stage1-ci-canary backend/app/stage1-ci-canary.db
+
+      - name: Build backend image
+        run: docker build -t decisiontwin-backend:ci ./backend
+
+      - name: Verify private files are excluded from image
+        run: >-
+          docker run --rm --entrypoint python decisiontwin-backend:ci -c
+          "from pathlib import Path; p = Path('/app');
+          leaked = [str(f) for f in p.rglob('*') if f.is_file() and
+          (f.name.startswith('.env') or f.suffix in {'.db', '.sqlite', '.sqlite3', '.gz'})];
+          assert not leaked, f'Private files included in image: {leaked}';
+          assert (p / 'app/main.py').is_file();
+          assert (p / 'alembic.ini').is_file()"
+
+      - name: Verify image size
+        run: |
+          SIZE=$(docker image inspect decisiontwin-backend:ci --format='{{.Size}}')
+          SIZE_MB=$((SIZE / 1024 / 1024))
+          echo "Image size: ${SIZE_MB}MB"
+          if [ "$SIZE_MB" -gt 500 ]; then
+            echo "WARNING: Image size exceeds 500MB"
+          fi
+
+  frontend-check:
+    name: Frontend Lint and Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build
+
+  postgres-migrations:
+    name: PostgreSQL migration smoke test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d migration_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: testing
+      DATABASE_URL: postgresql+asyncpg://ci:ci-only-password@localhost:5432/migration_test
+      JWT_SECRET_KEY: ci-only-secret-at-least-32-characters-long
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install -r requirements-dev.txt
+      - run: alembic upgrade head
+      - run: alembic upgrade head
+      - name: Verify catalog startup and readiness
+        run: python scripts/check_postgres.py

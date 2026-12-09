@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
 
@@ -20,12 +20,12 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 };
 
 export default function App() {
-  const { fetchUser } = useAuthStore();
-
-  // Reload user info on mount (e.g. after page refresh)
+  const refresh = useAuthStore(state => state.refresh);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    fetchUser();
-  }, [fetchUser]);
+    void refresh().catch(() => {}).finally(() => setReady(true));
+  }, [refresh]);
+  if (!ready) return <div role="status">Checking your session...</div>;
 
   return (
     <BrowserRouter>

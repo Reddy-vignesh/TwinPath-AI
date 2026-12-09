@@ -66,6 +66,7 @@ async def create_catalog_skill(
     existing = await repo.get_by_name(payload.name)
     if existing:
         from app.core.exceptions import ConflictException
+
         raise ConflictException(message="Skill already exists in catalog.")
 
     skill = Skill(**payload.model_dump())

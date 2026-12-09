@@ -18,6 +18,7 @@ from uuid import uuid4
 
 import structlog
 from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
@@ -34,8 +35,9 @@ if TYPE_CHECKING:
 logger = structlog.get_logger(__name__)
 
 
-# Regex allowing all Render, Vercel, Netlify, and Localhost origins
-ALLOWED_ORIGIN_REGEX = r"^https?://([a-zA-Z0-9_-]+\.)*(onrender\.com|vercel\.app|netlify\.app|localhost|127\.0\.0\.1)(:\d+)?$"
+def _is_health_probe(path: str) -> bool:
+    """Return True for liveness/readiness probe routes exempt from redirects and throttling."""
+    return path.startswith("/api/v1/health") or path in ("/health", "/api/health")
 
 
 def register_middleware(app: FastAPI, settings: Settings) -> None:
@@ -49,13 +51,11 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
         app: FastAPI application instance.
         settings: Application settings.
     """
-    import re
 
     # ── CORS (outermost — must handle preflight first) ─────────
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
-        allow_origin_regex=ALLOWED_ORIGIN_REGEX,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=[
@@ -75,9 +75,7 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
 
     # ── Request Timing ─────────────────────────────────────────
     @app.middleware("http")
-    async def timing_middleware(
-        request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
+    async def timing_middleware(request: Request, call_next: RequestResponseEndpoint) -> Response:
         start = time.perf_counter()
         response = await call_next(request)
         elapsed_ms = (time.perf_counter() - start) * 1000
@@ -89,45 +87,51 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
     async def security_headers_middleware(
         request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
-        # 1. Force HTTPS in production / proxy
+        # 1. Force HTTPS in production / proxy (exempt internal platform health probes)
         forwarded_proto = request.headers.get("x-forwarded-proto", "").lower()
-        if (settings.app_env == "production" or forwarded_proto == "http") and request.url.scheme == "http" and forwarded_proto != "https":
-            if not request.url.hostname in ("localhost", "127.0.0.1"):
-                https_url = request.url.replace(scheme="https")
-                return JSONResponse(
-                    status_code=status.HTTP_308_PERMANENT_REDIRECT,
-                    headers={"Location": str(https_url)},
-                    content={"message": "Redirecting to HTTPS"},
-                )
+        if (
+            not _is_health_probe(request.url.path)
+            and (settings.app_env == "production" or forwarded_proto == "http")
+            and request.url.scheme == "http"
+            and forwarded_proto != "https"
+        ) and request.url.hostname not in ("localhost", "127.0.0.1"):
+            https_url = request.url.replace(scheme="https")
+            return JSONResponse(
+                status_code=status.HTTP_308_PERMANENT_REDIRECT,
+                headers={"Location": str(https_url)},
+                content={"message": "Redirecting to HTTPS"},
+            )
 
         # 2. CSRF Origin Protection on state-changing methods
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             origin = request.headers.get("origin")
-            if origin:
-                is_allowed_origin = (
-                    origin in settings.cors_origin_list
-                    or bool(re.match(ALLOWED_ORIGIN_REGEX, origin))
+            if origin and origin not in settings.cors_origin_list:
+                return JSONResponse(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    content=error_response(message="Request origin is not allowed."),
                 )
-                if not is_allowed_origin and settings.app_env == "production":
-                    return JSONResponse(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        content=error_response(
-                            message="Cross-Origin Request Blocked by CSRF Shield."
-                        ),
-                    )
 
         response = await call_next(request)
-        
+
         # 3. Security Response Headers
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
         response.headers["Cache-Control"] = "no-store, max-age=0, must-revalidate"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data: https:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https:;"
-        
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data: https:; script-src "
+            "'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' "
+            "https://fonts.googleapis.com; font-src 'self' "
+            "https://fonts.gstatic.com data:; connect-src 'self' https:;"
+        )
+
         # 4. Strict-Transport-Security (HSTS)
-        if request.url.scheme == "https" or forwarded_proto == "https" or settings.app_env == "production":
+        if (
+            request.url.scheme == "https"
+            or forwarded_proto == "https"
+            or settings.app_env == "production"
+        ):
             response.headers["Strict-Transport-Security"] = (
                 "max-age=63072000; includeSubDomains; preload"
             )
@@ -156,7 +160,7 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
         request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
         # Skip rate limiting for health checks
-        if request.url.path.startswith("/api/v1/health") or request.url.path in ("/health", "/api/health"):
+        if _is_health_probe(request.url.path):
             return await call_next(request)
 
         # Use request.client.host directly — do NOT trust X-Forwarded-For
@@ -167,12 +171,9 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
         if not rate_limiter.is_allowed(client_ip):
             return JSONResponse(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                content=error_response(
-                    message="Rate limit exceeded. Please try again later."
-                ),
+                content=error_response(message="Rate limit exceeded. Please try again later."),
             )
         return await call_next(request)
-
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -189,7 +190,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             "Application error",
             status_code=exc.status_code,
             message=exc.message,
-            path=str(request.url),
+            path=request.url.path,
         )
         return JSONResponse(
             status_code=exc.status_code,
@@ -199,10 +200,9 @@ def register_exception_handlers(app: FastAPI) -> None:
             ),
         )
 
+    @app.exception_handler(RequestValidationError)
     @app.exception_handler(ValidationError)
-    async def validation_exception_handler(
-        request: Request, exc: ValidationError
-    ) -> JSONResponse:
+    async def validation_exception_handler(request: Request, exc: ValidationError) -> JSONResponse:
         errors: list[dict[str, Any]] = [
             {
                 "field": ".".join(str(loc) for loc in error["loc"]),
@@ -212,7 +212,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             for error in exc.errors()
         ]
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=422,
             content=error_response(
                 message="Validation failed.",
                 errors=errors,
@@ -220,20 +220,16 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(Exception)
-    async def unhandled_exception_handler(
-        request: Request, exc: Exception
-    ) -> JSONResponse:
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         # Log the full exception for debugging but never expose internals
         logger.exception(
             "Unhandled exception",
-            path=str(request.url),
+            path=request.url.path,
             method=request.method,
         )
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content=error_response(
-                message="An internal server error occurred."
-            ),
+            content=error_response(message="An internal server error occurred."),
         )
 
 
@@ -264,9 +260,7 @@ class InMemoryRateLimiter:
         window_start = now - self._window_seconds
 
         # Remove expired entries
-        self._requests[client_id] = [
-            ts for ts in self._requests[client_id] if ts > window_start
-        ]
+        self._requests[client_id] = [ts for ts in self._requests[client_id] if ts > window_start]
 
         if len(self._requests[client_id]) >= self._max_requests:
             return False

@@ -1,3 +1,4 @@
+import { sessionEpoch } from '../stores/sessionState';
 import axios from 'axios';
 import { useAuthStore } from '../stores/authStore';
 
@@ -10,6 +11,7 @@ const API_URL = import.meta.env.VITE_API_URL || (
 export const apiClient = axios.create({
   baseURL: API_URL,
   withCredentials: true,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -18,6 +20,7 @@ export const apiClient = axios.create({
 // Add a request interceptor to inject the JWT
 apiClient.interceptors.request.use(
   (config) => {
+    (config as typeof config & { sessionEpoch: number }).sessionEpoch = sessionEpoch();
     const token = useAuthStore.getState().accessToken;
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -29,18 +32,17 @@ apiClient.interceptors.request.use(
 
 // Add a response interceptor to handle 401s (token expiration)
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if ((response.config as typeof response.config & { sessionEpoch: number }).sessionEpoch !== sessionEpoch()) {
+      return Promise.reject(new Error("Session changed; response discarded"));
+    }
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
+    if (!originalRequest || originalRequest.sessionEpoch !== sessionEpoch()) return Promise.reject(error);
     
-    // Check if the request is an auth endpoint (login, register, otp, refresh)
-    const isAuthRoute = originalRequest?.url?.includes('/auth/login') ||
-                        originalRequest?.url?.includes('/auth/register') ||
-                        originalRequest?.url?.includes('/auth/refresh') ||
-                        originalRequest?.url?.includes('/auth/demo') ||
-                        originalRequest?.url?.includes('/auth/verify-otp') ||
-                        originalRequest?.url?.includes('/auth/forgot-password') ||
-                        originalRequest?.url?.includes('/auth/reset-password');
+    const isAuthRoute = originalRequest?.url?.startsWith('/auth/') && originalRequest.url !== '/auth/me';
 
     // If the error is 401 and we haven't retried yet and it's NOT an auth route
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthRoute) {
@@ -48,14 +50,19 @@ apiClient.interceptors.response.use(
       
       try {
         // Attempt to refresh
-        await useAuthStore.getState().refresh();
+        const current = useAuthStore.getState();
+        if (!current.isAuthenticated) return Promise.reject(error);
+        if (originalRequest.headers.Authorization === 'Bearer ' + current.accessToken) {
+          await current.refresh();
+        }
         // If successful, retry original request with new token
+        if (originalRequest.sessionEpoch !== sessionEpoch()) return Promise.reject(error);
         const newToken = useAuthStore.getState().accessToken;
+        if (!newToken) return Promise.reject(error);
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
         return apiClient(originalRequest);
       } catch (refreshError) {
-        // If refresh fails, log out completely
-        useAuthStore.getState().logout();
+
         return Promise.reject(refreshError);
       }
     }

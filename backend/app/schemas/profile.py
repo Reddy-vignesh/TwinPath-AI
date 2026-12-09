@@ -9,7 +9,11 @@ Pydantic schemas for the Student Profile entity:
 
 from __future__ import annotations
 
+# ── Create / Update ───────────────────────────────────────────────
+import re
 from datetime import date, datetime
+from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -24,11 +28,6 @@ from app.core.constants import (
 )
 
 
-# ── Create / Update ───────────────────────────────────────────────
-
-
-import re
-
 def _sanitize_xss(text: str | None) -> str | None:
     """Strips all HTML tags and script injections from free-form user inputs."""
     if not text:
@@ -40,7 +39,54 @@ def _sanitize_xss(text: str | None) -> str | None:
     return cleaned.strip()
 
 
-class ProfileCreate(BaseModel):
+def validate_web_url(value: str | None) -> str | None:
+    if value is None or not value.strip():
+        return None
+    value = value.strip()
+    parsed = urlsplit(value)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+    ):
+        raise ValueError("Use an absolute HTTP or HTTPS URL without credentials")
+    return value
+
+
+class CodingProfile(BaseModel):
+    platform: str = Field(min_length=1, max_length=50)
+    url: str = Field(min_length=1, max_length=URL_MAX_LENGTH)
+
+    @field_validator("url")
+    @classmethod
+    def check_url(cls, value: str | None) -> str | None:
+        result = validate_web_url(value)
+        if result is None:
+            raise ValueError("A coding profile URL is required")
+        return result
+
+
+class ProfileExtras(BaseModel):
+    coding_platform: str | None = Field(None, max_length=50)
+    coding_url: str | None = Field(None, max_length=URL_MAX_LENGTH)
+    coding_profiles: list[CodingProfile] | None = Field(None, max_length=20)
+    career_stage: str | None = Field(None, max_length=50)
+    education_level: str | None = Field(None, max_length=50)
+    current_job_role: str | None = Field(None, max_length=100)
+    years_in_org: int | None = Field(None, ge=0, le=100)
+    current_ctc_lpa: float | None = Field(None, ge=0, allow_inf_nan=False)
+    company_type: str | None = Field(None, max_length=50)
+    preferred_team_size: str | None = Field(None, max_length=50)
+    preferred_job_location: str | None = Field(None, max_length=100)
+
+    @field_validator("coding_url")
+    @classmethod
+    def check_coding_url(cls, value: str | None) -> str | None:
+        return validate_web_url(value)
+
+
+class ProfileCreate(ProfileExtras):
     """Fields for creating a new student profile."""
 
     date_of_birth: date | None = None
@@ -63,10 +109,23 @@ class ProfileCreate(BaseModel):
     willing_to_relocate: bool | None = None
     preferred_work_style: str | None = Field(None, max_length=50)
 
+    model_config = {"extra": "forbid"}
+
+    @field_validator("linkedin_url", "github_url", "portfolio_url", "resume_url")
+    @classmethod
+    def check_url(cls, value: str | None) -> str | None:
+        return validate_web_url(value)
+
     @field_validator(
-        "bio", "location", "highest_degree", "current_major", 
-        "current_university", "career_goal_primary", "career_goal_secondary", "preferred_industry",
-        mode="before"
+        "bio",
+        "location",
+        "highest_degree",
+        "current_major",
+        "current_university",
+        "career_goal_primary",
+        "career_goal_secondary",
+        "preferred_industry",
+        mode="before",
     )
     @classmethod
     def sanitize_xss_fields(cls, v: Any) -> Any:
@@ -75,53 +134,14 @@ class ProfileCreate(BaseModel):
         return v
 
 
-class ProfileUpdate(BaseModel):
-    """Partial update fields for a student profile."""
-
-    date_of_birth: date | None = None
-    gender: str | None = None
-    location: str | None = None
-    bio: str | None = None
-    phone: str | None = None
-    linkedin_url: str | None = None
-    github_url: str | None = None
-    portfolio_url: str | None = None
-    resume_url: str | None = None
-    current_cgpa: float | None = None
-    highest_degree: str | None = None
-    current_major: str | None = None
-    current_university: str | None = None
-    graduation_year: int | None = None
-    career_goal_primary: str | None = None
-    career_goal_secondary: str | None = None
-    preferred_industry: str | None = None
-    willing_to_relocate: bool | None = None
-    preferred_work_style: str | None = None
-
-    @field_validator(
-        "bio", "location", "highest_degree", "current_major", 
-        "current_university", "career_goal_primary", "career_goal_secondary", "preferred_industry",
-        mode="before"
-    )
-    @classmethod
-    def sanitize_xss_fields(cls, v: Any) -> Any:
-        if isinstance(v, str):
-            return _sanitize_xss(v)
-        return v
-
-    @field_validator("current_cgpa")
-    @classmethod
-    def validate_cgpa(cls, v: float | None) -> float | None:
-        if v is not None and not (CGPA_MIN <= v <= CGPA_MAX):
-            msg = f"CGPA must be between {CGPA_MIN} and {CGPA_MAX}"
-            raise ValueError(msg)
-        return v
+class ProfileUpdate(ProfileCreate):
+    """Partial updates use exactly the same constraints as creation."""
 
 
 # ── Read ──────────────────────────────────────────────────────────
 
 
-class ProfileRead(BaseModel):
+class ProfileRead(ProfileExtras):
     """Profile response schema."""
 
     id: UUID

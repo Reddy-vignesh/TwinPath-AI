@@ -58,7 +58,7 @@ function RecommendationCard({ rec, rank }: { rec: Recommendation; rank: number }
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState(rank === 1);
   const { bg: confidenceBg, color: confidenceColor, border: confidenceBorder } = confidenceBadge(rec.explanation?.confidence_level);
-  const matchPct = Math.round((rec.similarity_score ?? 0) * 100);
+  const matchPct = Math.round((rec.ranking_score ?? 0) * 100);
 
   // Safe extraction of arrays to prevent object rendering crashes in React
   const gaps = rec.skill_gap?.gaps ?? [];
@@ -117,7 +117,7 @@ function RecommendationCard({ rec, rank }: { rec: Recommendation; rank: number }
                 fontWeight: 700,
                 border: '1px solid rgba(16, 185, 129, 0.25)'
               }}>
-                {matchPct}% Match
+                {matchPct}/100 ranking score
               </span>
 
               {/* Confidence Badge */}
@@ -132,7 +132,7 @@ function RecommendationCard({ rec, rank }: { rec: Recommendation; rank: number }
                 textTransform: 'uppercase',
                 letterSpacing: '0.04em'
               }}>
-                {rec.explanation?.confidence_level ?? 'medium'} confidence
+                Heuristic · uncalibrated
               </span>
             </div>
 
@@ -190,7 +190,7 @@ function RecommendationCard({ rec, rank }: { rec: Recommendation; rank: number }
             </p>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
+          <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
             
             {/* Why Recommended */}
             {topReasons.length > 0 && (
@@ -236,7 +236,7 @@ function RecommendationCard({ rec, rank }: { rec: Recommendation; rank: number }
                 <AlertTriangle size={14} color="var(--warning)" />
                 <span>Skill Gaps to Close</span>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.65rem' }}>
+              <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.65rem' }}>
                 {gaps.slice(0, 6).map((g, i) => {
                   const label = g.skill || g.name || 'Required Skill';
                   const required = g.required_level || g.preferred_level || 5;

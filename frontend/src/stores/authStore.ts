@@ -1,5 +1,6 @@
+import { resetSessionData, sessionEpoch } from './sessionState';
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+
 import { apiClient } from '../api/client';
 
 interface User {
@@ -13,13 +14,13 @@ interface User {
 interface AuthState {
   user: User | null;
   accessToken: string | null;
-  refreshToken: string | null;
+
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
 
   // Actions
-  setCredentials: (user: User | null, accessToken: string, refreshToken: string) => void;
+  setCredentials: (user: User | null, accessToken: string) => void;
   logout: () => void;
   refresh: () => Promise<void>;
   fetchUser: () => Promise<void>;
@@ -37,35 +38,41 @@ function mapUser(data: any): User {
   };
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set, get) => ({
+// Remove credentials persisted by earlier versions.
+localStorage.removeItem('auth-storage');
+let pending: Promise<void> | null = null;
+let generation = 0;
+
+export const useAuthStore = create<AuthState>()((set, get) => ({
       user: null,
       accessToken: null,
-      refreshToken: null,
+
       isAuthenticated: false,
       isLoading: false,
       error: null,
 
-      setCredentials: (user, accessToken, refreshToken) => {
-        set({ user, accessToken, refreshToken, isAuthenticated: true, error: null });
+      setCredentials: (user, accessToken) => {
+        generation++;
+        resetSessionData();
+        set({ user: user ? mapUser(user) : null, accessToken, isAuthenticated: true, error: null });
       },
 
       logout: () => {
-        const refreshToken = get().refreshToken;
-        // Clear state first so UI updates immediately
-        set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false, error: null });
-        // Invalidate the refresh token on the server (best-effort)
-        if (refreshToken) {
-          apiClient.post('/auth/logout', { refresh_token: refreshToken }).catch(() => {});
-        }
+        generation++;
+        resetSessionData();
+        set({ user: null, accessToken: null, isAuthenticated: false, error: null });
+        void apiClient.post('/auth/logout').catch(() => {
+          set({ error: 'Unable to end the server session. Please retry logout.' });
+        });
       },
 
       deleteAccount: async () => {
         set({ isLoading: true });
         try {
           await apiClient.delete('/auth/me');
-          set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false, error: null });
+          generation++;
+          resetSessionData();
+          set({ user: null, accessToken: null, isAuthenticated: false, error: null });
         } catch (error: any) {
           let msg = 'Failed to delete account';
           if (error.response?.data) {
@@ -87,47 +94,40 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      refresh: async () => {
-        const refreshToken = get().refreshToken;
-        try {
-          // Pass refresh_token in body if available in memory, otherwise backend extracts httpOnly cookie
-          const payload = refreshToken ? { refresh_token: refreshToken } : {};
-          const response = await apiClient.post('/auth/refresh', payload);
-          const { access_token, refresh_token: newRefresh } = response.data.data;
-          set({
-            accessToken: access_token,
-            refreshToken: newRefresh ?? refreshToken,
-            isAuthenticated: true,
-          });
-        } catch (error) {
-          set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false });
-          throw error;
-        }
+      refresh: () => {
+        if (pending) return pending;
+        const current = generation;
+        const rotate = async () => {
+          const response = await apiClient.post('/auth/refresh');
+          if (current !== generation) return;
+          const { access_token, user } = response.data.data;
+          if (get().user?.id !== user.id) resetSessionData();
+          set({ accessToken: access_token, user: mapUser(user), isAuthenticated: true });
+        };
+        // Serialize cookie rotation across tabs and concurrent API requests.
+        pending = (navigator.locks ? navigator.locks.request('twinpath-refresh', rotate) : rotate())
+          .catch(error => {
+            if (current === generation) { resetSessionData(); set({ user: null, accessToken: null, isAuthenticated: false }); }
+            throw error;
+          })
+          .finally(() => { pending = null; });
+        return pending;
       },
 
       fetchUser: async () => {
         if (!get().accessToken) return;
 
+        const started = sessionEpoch();
         set({ isLoading: true });
         try {
           const response = await apiClient.get('/auth/me');
+          if (started !== sessionEpoch()) return;
           const user = mapUser(response.data.data);
           set({ user, isAuthenticated: true, error: null });
         } catch (error: any) {
-          set({ error: error.response?.data?.message || 'Failed to fetch user' });
+          if (started === sessionEpoch()) set({ error: error.response?.data?.message || 'Failed to fetch user' });
         } finally {
-          set({ isLoading: false });
+          if (started === sessionEpoch()) set({ isLoading: false });
         }
       },
-    }),
-    {
-      name: 'auth-storage',
-      // Persist user and session info across page refreshes (refreshToken is protected via httpOnly cookie)
-      partialize: (state) => ({
-        accessToken: state.accessToken,
-        isAuthenticated: state.isAuthenticated,
-        user: state.user,
-      }),
-    }
-  )
-);
+    }));

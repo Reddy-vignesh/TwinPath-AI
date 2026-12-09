@@ -2149,3 +2149,20 @@ button.toggle-btn:focus:active {
 
 
 
+
+/* Keep form controls and cards usable on narrow screens. */
+.responsive-grid > * { min-width: 0; }
+:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .responsive-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .card { overflow-wrap: anywhere; }
+  input, select, textarea { max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

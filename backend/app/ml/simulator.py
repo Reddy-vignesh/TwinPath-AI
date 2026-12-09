@@ -19,12 +19,13 @@ the current baseline.
 from __future__ import annotations
 
 import copy
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import structlog
 
-from app.ml.recommender import RecommendationEngine
+if TYPE_CHECKING:
+    from app.ml.recommender import RecommendationEngine
 
 logger = structlog.get_logger(__name__)
 
@@ -57,8 +58,10 @@ class WhatIfSimulator:
         """
         # Step 1: Get baseline recommendations
         baseline = self.engine.recommend(
-            base_profile, top_k=top_k,
-            include_skill_gap=True, include_explanation=False,
+            base_profile,
+            top_k=top_k,
+            include_skill_gap=True,
+            include_explanation=False,
         )
 
         # Step 2: Apply mutations to create shadow profile
@@ -71,8 +74,10 @@ class WhatIfSimulator:
 
         # Step 3: Get simulated recommendations
         simulated = self.engine.recommend(
-            shadow_profile, top_k=top_k,
-            include_skill_gap=True, include_explanation=True,
+            shadow_profile,
+            top_k=top_k,
+            include_skill_gap=True,
+            include_explanation=True,
         )
 
         # Step 4: Diff the results
@@ -98,9 +103,7 @@ class WhatIfSimulator:
             "vector_diff": vector_diff,
         }
 
-    def _apply_mutation(
-        self, profile: dict[str, Any], mutation: dict[str, Any]
-    ) -> dict[str, Any]:
+    def _apply_mutation(self, profile: dict[str, Any], mutation: dict[str, Any]) -> dict[str, Any]:
         """
         Apply a single mutation to the shadow profile.
 
@@ -151,15 +154,13 @@ class WhatIfSimulator:
             elif mut_type == "update_academic":
                 self._mut_update_academic(profile, params)
                 applied["details"] = (
-                    f"Updated academic: {params.get('field', '')} "
-                    f"→ {params.get('value', '')}"
+                    f"Updated academic: {params.get('field', '')} " f"→ {params.get('value', '')}"
                 )
 
             elif mut_type == "adjust_trait":
                 self._mut_adjust_trait(profile, params)
                 applied["details"] = (
-                    f"Adjusted {params.get('trait', '')} "
-                    f"to {params.get('value', 0)}"
+                    f"Adjusted {params.get('trait', '')} " f"to {params.get('value', 0)}"
                 )
 
             else:
@@ -175,21 +176,27 @@ class WhatIfSimulator:
 
     # ── Mutation Implementations ──────────────────────────────────
 
-    def _mut_add_skill(self, profile: dict, params: dict) -> None:
+    def _mut_add_skill(self, profile: dict[str, Any], params: dict[str, Any]) -> None:
         skills = profile.setdefault("skills", [])
-        skills.append({
-            "name": params.get("name", "Unknown"),
-            "category": params.get("category", "other"),
-            "proficiency_level": params.get("proficiency_level", 5),
-            "years_experience": params.get("years_experience", 0),
-            "is_primary": params.get("is_primary", False),
-        })
+        name = params.get("name", "").strip().casefold()
+        if any(s.get("skill", s).get("name", "").strip().casefold() == name for s in skills):
+            self._mut_upgrade_skill(profile, params)
+            return
+        skills.append(
+            {
+                "name": params.get("name", "Unknown"),
+                "category": params.get("category", "other"),
+                "proficiency_level": params.get("proficiency_level", 5),
+                "years_experience": params.get("years_experience", 0),
+                "is_primary": params.get("is_primary", False),
+            }
+        )
 
-    def _mut_upgrade_skill(self, profile: dict, params: dict) -> None:
-        name = params.get("name", "").lower()
+    def _mut_upgrade_skill(self, profile: dict[str, Any], params: dict[str, Any]) -> None:
+        name = params.get("name", "").strip().casefold()
         new_level = params.get("proficiency_level", 0)
         for skill in profile.get("skills", []):
-            if skill.get("name", "").lower() == name:
+            if skill.get("skill", skill).get("name", "").strip().casefold() == name:
                 if new_level:
                     skill["proficiency_level"] = new_level
                 if params.get("years_experience") is not None:
@@ -198,25 +205,27 @@ class WhatIfSimulator:
         # Skill not found — add it as a new skill (graceful fallback)
         self._mut_add_skill(profile, params)
 
-
-    def _mut_remove_skill(self, profile: dict, params: dict) -> None:
-        name = params.get("name", "").lower()
+    def _mut_remove_skill(self, profile: dict[str, Any], params: dict[str, Any]) -> None:
+        name = params.get("name", "").strip().casefold()
         skills = profile.get("skills", [])
         profile["skills"] = [
-            s for s in skills if s.get("name", "").lower() != name
+            s for s in skills if s.get("skill", s).get("name", "").strip().casefold() != name
         ]
 
-    def _mut_add_certification(self, profile: dict, params: dict) -> None:
-        from datetime import date
-        certs = profile.setdefault("certifications", [])
-        certs.append({
-            "name": params.get("name", "Unknown"),
-            "issuing_organization": params.get("issuing_organization", ""),
-            "issue_date": date.today(),
-            "is_verified": False,
-        })
+    def _mut_add_certification(self, profile: dict[str, Any], params: dict[str, Any]) -> None:
+        from datetime import UTC, datetime
 
-    def _mut_change_goal(self, profile: dict, params: dict) -> None:
+        certs = profile.setdefault("certifications", [])
+        certs.append(
+            {
+                "name": params.get("name", "Unknown"),
+                "issuing_organization": params.get("issuing_organization", ""),
+                "issue_date": datetime.now(UTC).date(),
+                "is_verified": False,
+            }
+        )
+
+    def _mut_change_goal(self, profile: dict[str, Any], params: dict[str, Any]) -> None:
         prof = profile.setdefault("profile", {})
         if params.get("career_goal_primary"):
             prof["career_goal_primary"] = params["career_goal_primary"]
@@ -225,18 +234,21 @@ class WhatIfSimulator:
         if params.get("preferred_industry"):
             prof["preferred_industry"] = params["preferred_industry"]
 
-    def _mut_update_academic(self, profile: dict, params: dict) -> None:
+    def _mut_update_academic(self, profile: dict[str, Any], params: dict[str, Any]) -> None:
         prof = profile.setdefault("profile", {})
         field = params.get("field", "")
         value = params.get("value")
         valid_fields = {
-            "current_cgpa", "highest_degree", "current_major",
-            "graduation_year", "current_university",
+            "current_cgpa",
+            "highest_degree",
+            "current_major",
+            "graduation_year",
+            "current_university",
         }
         if field in valid_fields:
             prof[field] = value
 
-    def _mut_adjust_trait(self, profile: dict, params: dict) -> None:
+    def _mut_adjust_trait(self, profile: dict[str, Any], params: dict[str, Any]) -> None:
         psychometrics = profile.get("psychometrics", [])
         if not psychometrics:
             psychometrics = [{"assessment_type": "big_five"}]
@@ -248,17 +260,11 @@ class WhatIfSimulator:
     # ── Impact Analysis ───────────────────────────────────────────
 
     def _compute_impact(
-        self, baseline: dict, simulated: dict
+        self, baseline: dict[str, Any], simulated: dict[str, Any]
     ) -> dict[str, Any]:
         """Compute the impact of mutations on recommendations."""
-        base_careers = {
-            r["career_id"]: r
-            for r in baseline.get("recommendations", [])
-        }
-        sim_careers = {
-            r["career_id"]: r
-            for r in simulated.get("recommendations", [])
-        }
+        base_careers = {r["career_id"]: r for r in baseline.get("recommendations", [])}
+        sim_careers = {r["career_id"]: r for r in simulated.get("recommendations", [])}
 
         # New careers that appeared
         new_entries = [
@@ -292,14 +298,16 @@ class WhatIfSimulator:
                 old_score = base_careers[cid]["similarity_score"]
                 new_score = sim_careers[cid]["similarity_score"]
                 if old_rank != new_rank or abs(old_score - new_score) > 0.001:
-                    rank_changes.append({
-                        "career_id": cid,
-                        "title": sim_careers[cid]["career"].get("title", ""),
-                        "old_rank": old_rank,
-                        "new_rank": new_rank,
-                        "rank_delta": old_rank - new_rank,
-                        "score_delta": round(new_score - old_score, 4),
-                    })
+                    rank_changes.append(
+                        {
+                            "career_id": cid,
+                            "title": sim_careers[cid]["career"].get("title", ""),
+                            "old_rank": old_rank,
+                            "new_rank": new_rank,
+                            "rank_delta": old_rank - new_rank,
+                            "score_delta": round(new_score - old_score, 4),
+                        }
+                    )
 
         # Skill gap improvements
         skill_improvements = []
@@ -310,20 +318,20 @@ class WhatIfSimulator:
                 old_match = old_gap.get("match_score", 0)
                 new_match = new_gap.get("match_score", 0)
                 if new_match > old_match:
-                    skill_improvements.append({
-                        "career_id": cid,
-                        "title": sim_careers[cid]["career"].get("title", ""),
-                        "old_match": round(old_match, 4),
-                        "new_match": round(new_match, 4),
-                        "improvement": round(new_match - old_match, 4),
-                    })
+                    skill_improvements.append(
+                        {
+                            "career_id": cid,
+                            "title": sim_careers[cid]["career"].get("title", ""),
+                            "old_match": round(old_match, 4),
+                            "new_match": round(new_match, 4),
+                            "improvement": round(new_match - old_match, 4),
+                        }
+                    )
 
         return {
             "new_entries": new_entries,
             "dropped": dropped,
-            "rank_changes": sorted(
-                rank_changes, key=lambda x: abs(x["rank_delta"]), reverse=True
-            ),
+            "rank_changes": sorted(rank_changes, key=lambda x: abs(x["rank_delta"]), reverse=True),
             "skill_improvements": sorted(
                 skill_improvements, key=lambda x: x["improvement"], reverse=True
             ),
@@ -331,25 +339,38 @@ class WhatIfSimulator:
                 "careers_gained": len(new_entries),
                 "careers_lost": len(dropped),
                 # Count both rank improvements AND score improvements (>0.3% boost)
-                "careers_improved": len([
-                    r for r in rank_changes
-                    if r["rank_delta"] > 0 or r["score_delta"] > 0.003
-                ]),
-                "careers_declined": len([
-                    r for r in rank_changes if r["rank_delta"] < 0
-                ]),
+                "careers_improved": len(
+                    [
+                        r
+                        for r in rank_changes
+                        if r["rank_delta"] > 0
+                        or (r["rank_delta"] == 0 and r["score_delta"] > 0.003)
+                    ]
+                ),
+                "careers_declined": len(
+                    [
+                        r
+                        for r in rank_changes
+                        if r["rank_delta"] < 0
+                        or (r["rank_delta"] == 0 and r["score_delta"] < -0.003)
+                    ]
+                ),
                 # Extra: total score delta across all shared careers
-                "total_score_delta": round(sum(
-                    r["score_delta"] for r in rank_changes
-                ), 4),
-                "skill_gaps_closed": len(skill_improvements),
+                "total_score_delta": round(sum(r["score_delta"] for r in rank_changes), 4),
+                "skill_gaps_closed": sum(
+                    len(
+                        {g["skill"] for g in base_careers[cid].get("skill_gap", {}).get("gaps", [])}
+                        - {
+                            g["skill"]
+                            for g in sim_careers[cid].get("skill_gap", {}).get("gaps", [])
+                        }
+                    )
+                    for cid in base_careers.keys() & sim_careers.keys()
+                ),
             },
         }
 
-
-    def _extract_summary(
-        self, result: dict
-    ) -> list[dict[str, Any]]:
+    def _extract_summary(self, result: dict[str, Any]) -> list[dict[str, Any]]:
         """Extract lightweight career summaries from recommendations."""
         return [
             {
@@ -362,9 +383,7 @@ class WhatIfSimulator:
             for r in result.get("recommendations", [])
         ]
 
-    def _vector_diff(
-        self, base: np.ndarray, simulated: np.ndarray
-    ) -> dict[str, Any]:
+    def _vector_diff(self, base: np.ndarray, simulated: np.ndarray) -> dict[str, Any]:
         """Compute per-feature-group vector differences."""
         from app.core.constants import FEATURE_GROUP_RANGES
 

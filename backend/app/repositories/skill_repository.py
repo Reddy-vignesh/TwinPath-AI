@@ -6,14 +6,18 @@ Data access for Skill catalog and UserSkill junction.
 
 from __future__ import annotations
 
-import uuid
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.skill import Skill, UserSkill
 from app.repositories.base import BaseRepository
+
+if TYPE_CHECKING:
+    import uuid
+
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class SkillCatalogRepository(BaseRepository[Skill]):
@@ -24,26 +28,18 @@ class SkillCatalogRepository(BaseRepository[Skill]):
 
     async def get_by_name(self, name: str) -> Skill | None:
         from sqlalchemy import func
+
         stmt = select(Skill).where(func.lower(Skill.name) == name.strip().lower())
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
     async def search(self, query: str, limit: int = 20) -> list[Skill]:
-        stmt = (
-            select(Skill)
-            .where(Skill.name.ilike(f"%{query}%"))
-            .order_by(Skill.name)
-            .limit(limit)
-        )
+        stmt = select(Skill).where(Skill.name.ilike(f"%{query}%")).order_by(Skill.name).limit(limit)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
     async def get_by_category(self, category: str) -> list[Skill]:
-        stmt = (
-            select(Skill)
-            .where(Skill.category == category)
-            .order_by(Skill.name)
-        )
+        stmt = select(Skill).where(Skill.category == category).order_by(Skill.name)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
@@ -81,10 +77,6 @@ class UserSkillRepository(BaseRepository[UserSkill]):
     async def count_by_profile(self, profile_id: uuid.UUID) -> int:
         from sqlalchemy import func
 
-        stmt = (
-            select(func.count())
-            .select_from(UserSkill)
-            .where(UserSkill.profile_id == profile_id)
-        )
+        stmt = select(func.count()).select_from(UserSkill).where(UserSkill.profile_id == profile_id)
         result = await self.session.execute(stmt)
         return result.scalar_one()

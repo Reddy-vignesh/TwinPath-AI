@@ -11,6 +11,7 @@ This is the core intelligence of the Digital Career Twin.
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import numpy as np
@@ -75,7 +76,7 @@ class RecommendationEngine:
             logger.warning("Vector store not loaded, using empty results")
             raw_results = []
         else:
-            raw_results = self.vector_store.search(student_vector, top_k=top_k)
+            raw_results = self.vector_store.search(student_vector, top_k=self.vector_store.size)
 
         # Step 3: Enrich each result
         recommendations = []
@@ -97,6 +98,10 @@ class RecommendationEngine:
                 },
             }
 
+            gap = self.skill_gap_analyzer.analyze(user_skills, career_meta)
+            rec["ranking_score"] = round(
+                0.7 * gap["match_score"] + 0.3 * max(0, result["similarity_score"]), 4
+            )
             # Step 3a: Skill gap analysis
             if include_skill_gap:
                 gap = self.skill_gap_analyzer.analyze(user_skills, career_meta)
@@ -116,15 +121,18 @@ class RecommendationEngine:
 
             recommendations.append(rec)
 
+        recommendations.sort(key=lambda r: (-r["ranking_score"], r["career_id"]))
+        recommendations = recommendations[:top_k]
+        for rank, rec in enumerate(recommendations, 1):
+            rec["rank"] = rank
+
         # Step 4: Diagnostics
         diagnostics = {
             "vector_stats": {
                 "norm": round(float(np.linalg.norm(student_vector)), 4),
                 "non_zero_features": int(np.count_nonzero(student_vector)),
                 "total_features": len(student_vector),
-                "sparsity": round(
-                    1 - np.count_nonzero(student_vector) / len(student_vector), 4
-                ),
+                "sparsity": round(1 - np.count_nonzero(student_vector) / len(student_vector), 4),
             },
             "index_size": self.vector_store.size,
             "results_returned": len(recommendations),
@@ -135,24 +143,22 @@ class RecommendationEngine:
             "diagnostics": diagnostics,
         }
 
-    def _extract_skill_dicts(
-        self, profile_data: dict[str, Any]
-    ) -> list[dict[str, Any]]:
+    def _extract_skill_dicts(self, profile_data: dict[str, Any]) -> list[dict[str, Any]]:
         """Extract flat skill dicts from profile data for gap analysis."""
         skills = profile_data.get("skills", [])
         flat = []
         for s in skills:
             skill_info = s.get("skill", s)
-            flat.append({
-                "name": skill_info.get("name", s.get("name", "")),
-                "proficiency_level": s.get("proficiency_level", 0),
-                "category": skill_info.get("category", s.get("category", "")),
-            })
+            flat.append(
+                {
+                    "name": skill_info.get("name", s.get("name", "")),
+                    "proficiency_level": s.get("proficiency_level", 0),
+                    "category": skill_info.get("category", s.get("category", "")),
+                }
+            )
         return flat
 
-    def build_career_index(
-        self, careers: list[dict[str, Any]]
-    ) -> int:
+    def build_career_index(self, careers: list[dict[str, Any]]) -> int:
         """
         Build the FAISS index from a list of career dicts.
 
@@ -163,6 +169,11 @@ class RecommendationEngine:
         """
         if not careers:
             logger.warning("No careers to index")
+            from app.core.constants import TOTAL_FEATURE_DIM
+
+            self.vector_store.build_index(
+                np.empty((0, TOTAL_FEATURE_DIM), dtype=np.float32), [], []
+            )
             return 0
 
         vectors = []
@@ -172,7 +183,10 @@ class RecommendationEngine:
         for idx, career in enumerate(careers):
             vector = self._career_to_vector(career)
             vectors.append(vector)
-            cid = str(career.get("id") or uuid.uuid5(uuid.NAMESPACE_DNS, career.get("title", f"career_{idx}")))
+            cid = str(
+                career.get("id")
+                or uuid.uuid5(uuid.NAMESPACE_DNS, career.get("title", f"career_{idx}"))
+            )
             career_ids.append(cid)
 
             # Store metadata + vector for explainability
@@ -193,74 +207,18 @@ class RecommendationEngine:
         Uses the career's required skills, education, category,
         and work environment to build a representative vector.
         """
-        from app.core.constants import TOTAL_FEATURE_DIM
-
-        vector = np.zeros(TOTAL_FEATURE_DIM, dtype=np.float32)
-
-        # Academic dimension: encode required education
-        start_acad = 0
-        edu = (career.get("required_education") or "").lower()
-        edu_map = {
-            "high school": 0.2, "associate": 0.4, "bachelor": 0.6,
-            "bachelors": 0.6, "master": 0.8, "masters": 0.8,
-            "phd": 1.0, "doctorate": 1.0,
-        }
-        for key, val in edu_map.items():
-            if key in edu:
-                vector[start_acad + 1] = val
-                break
-
-        exp_years = career.get("typical_experience_years", 0) or 0
-        vector[start_acad + 4] = min(exp_years / 20.0, 1.0)
-
-        # Skill dimension: encode required skills
-        start_skill = 32
-        required = career.get("required_skills") or {}
-        preferred = career.get("preferred_skills") or {}
-        all_skills = {**preferred, **required}
-
-        # Hash skills into category buckets
-        skill_cats = FeatureEngineer.SKILL_CATEGORIES
-        for skill_name, level in all_skills.items():
-            # Assign to a category bucket via hashing
-            bucket = hash(skill_name.lower()) % len(skill_cats)
-            lvl = int(level) if isinstance(level, (int, float)) else 5
-            norm_level = lvl / 10.0
-            vector[start_skill + bucket] = max(
-                vector[start_skill + bucket], norm_level
-            )
-            vector[start_skill + 10 + bucket] = max(
-                vector[start_skill + 10 + bucket], norm_level
-            )
-
-        # Skill count signal
-        vector[start_skill + 50] = min(len(all_skills) / 20.0, 1.0)
-        if all_skills:
-            levels = [
-                int(v) / 10.0 if isinstance(v, (int, float)) else 0.5
-                for v in all_skills.values()
-            ]
-            vector[start_skill + 51] = float(np.mean(levels))
-
-        # Career goal dimension: encode category
-        start_goal = 120
-        category = (career.get("category") or "").lower()
-        if category:
-            idx = hash(category) % 8
-            vector[start_goal + idx] = 1.0
-
-        # Work environment
-        work_env = (career.get("work_environment") or "").lower()
-        if "remote" in work_env:
-            vector[start_goal + 14] = 0.2
-        elif "hybrid" in work_env:
-            vector[start_goal + 14] = 0.5
-        else:
-            vector[start_goal + 14] = 0.8
-
-        # L2 normalize
-        norm = np.linalg.norm(vector)
-        if norm > 0:
-            vector = vector / norm
-
-        return vector
+        skills = {**(career.get("preferred_skills") or {}), **(career.get("required_skills") or {})}
+        return self.feature_engineer.build_vector(
+            {
+                "profile": {
+                    "highest_degree": career.get("required_education"),
+                    "career_goal_primary": career.get("title"),
+                    "preferred_industry": career.get("category"),
+                    "preferred_work_style": career.get("work_environment"),
+                },
+                "skills": [
+                    {"name": name, "category": "other", "proficiency_level": level}
+                    for name, level in skills.items()
+                ],
+            }
+        )

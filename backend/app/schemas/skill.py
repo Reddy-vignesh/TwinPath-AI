@@ -7,6 +7,7 @@ Pydantic schemas for Skills and UserSkills.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -17,7 +18,6 @@ from app.core.constants import (
     PROFICIENCY_MIN,
     SkillCategory,
 )
-
 
 # ── Skill Catalog ─────────────────────────────────────────────────
 
@@ -57,20 +57,24 @@ class UserSkillCreate(BaseModel):
         ge=PROFICIENCY_MIN,
         le=PROFICIENCY_MAX,
     )
-    years_experience: float | None = Field(None, ge=0)
+    years_experience: float | None = Field(None, ge=0, allow_inf_nan=False)
     is_primary: bool = False
-    source: str | None = Field(None, max_length=100)
+    application_contexts: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(
+        None, max_length=20
+    )
+    source: str | None = Field(None, max_length=50)
 
 
 class UserSkillUpdate(BaseModel):
     """Update a user's skill proficiency."""
 
-    proficiency_level: int | None = Field(
-        None, ge=PROFICIENCY_MIN, le=PROFICIENCY_MAX
-    )
-    years_experience: float | None = None
+    proficiency_level: int | None = Field(None, ge=PROFICIENCY_MIN, le=PROFICIENCY_MAX)
+    years_experience: float | None = Field(None, ge=0, allow_inf_nan=False)
     is_primary: bool | None = None
-    source: str | None = None
+    application_contexts: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(
+        None, max_length=20
+    )
+    source: str | None = Field(None, max_length=50)
 
 
 class UserSkillRead(BaseModel):
@@ -79,9 +83,12 @@ class UserSkillRead(BaseModel):
     id: UUID
     skill: SkillRead | None = None
     proficiency_level: int
-    years_experience: float | None = None
+    years_experience: float | None = Field(None, ge=0, allow_inf_nan=False)
     is_primary: bool = False
-    source: str | None = None
+    application_contexts: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(
+        None, max_length=20
+    )
+    source: str | None = Field(None, max_length=50)
     created_at: datetime
     updated_at: datetime
 

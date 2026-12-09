@@ -8,15 +8,12 @@ by wiring DB data access to the ML pipeline.
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import structlog
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundException
-from app.ml.recommender import RecommendationEngine
 from app.ml.salary_predictor import SalaryPredictor
-from app.ml.seed_data import CAREER_SEED_DATA
 from app.ml.simulator import WhatIfSimulator
 from app.ml.skill_gap import SkillGapAnalyzer
 from app.repositories.twin_repositories import CareerRepository
@@ -25,6 +22,9 @@ from app.services.recommendation_service import (
     ensure_index_built,
     get_recommendation_engine,
 )
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger(__name__)
 
@@ -98,13 +98,13 @@ class SimulationService:
         else:
             # Use top recommended careers
             recs = self.engine.recommend(
-                profile_data, top_k=top_k,
-                include_skill_gap=True, include_explanation=False,
+                profile_data,
+                top_k=top_k,
+                include_skill_gap=True,
+                include_explanation=False,
             )
-            careers = [
-                r.get("metadata", r.get("career", {}))
-                for r in recs.get("recommendations", [])
-            ]
+            ids = [r["career_id"] for r in recs.get("recommendations", [])]
+            careers = await self._get_careers_by_ids(ids) if ids else []
 
         # Run salary predictions
         user_skills = self._extract_skill_info(profile_data)
@@ -120,11 +120,12 @@ class SimulationService:
         )
 
         # Summary
-        if predictions:
-            highest = max(predictions, key=lambda x: x["predicted_salary_mid"])
+        available = [p for p in predictions if p["confidence"] != "unavailable"]
+        if available:
+            highest = max(available, key=lambda x: x["predicted_salary_mid"])
             summary = (
-                f"Highest earning potential: {highest['career_title']} "
-                f"(${highest['predicted_salary_mid']:,}/yr estimated)"
+                f"Highest illustrative estimate: {highest['career_title']} "
+                f"(${highest['predicted_salary_mid']:,} USD/year; uncalibrated)"
             )
         else:
             highest = {"career_title": "N/A"}
@@ -173,11 +174,9 @@ class SimulationService:
             elif gap["match_score"] < 0.3:
                 weaknesses.append("Significant skill gaps")
 
-            if salary["confidence"] == "high":
-                strengths.append("High salary confidence")
             if salary.get("factors", {}).get("education", 0) >= 1.1:
                 strengths.append("Education exceeds requirements")
-            elif salary.get("factors", {}).get("education", 0) < 0.9:
+            elif salary.get("factors", {}).get("education", 1) < 0.9:
                 weaknesses.append("May need additional education")
 
             demand = (career.get("market_demand") or "").lower()
@@ -198,70 +197,70 @@ class SimulationService:
             elif risk <= 10:
                 strengths.append("Low automation risk")
 
-            comparisons.append({
-                "career_id": str(career.get("id", "")),
-                "title": career.get("title", ""),
-                "category": career.get("category", ""),
-                "skill_gap": gap,
-                "salary_prediction": salary,
-                "strengths": strengths,
-                "weaknesses": weaknesses,
-                "market_data": {
-                    "median_salary": career.get("median_salary_usd"),
-                    "market_demand": career.get("market_demand"),
-                    "growth_rate": career.get("growth_rate_percent"),
-                    "automation_risk": career.get("automation_risk_percent"),
-                },
-            })
+            comparisons.append(
+                {
+                    "career_id": str(career.get("id", "")),
+                    "title": career.get("title", ""),
+                    "category": career.get("category", ""),
+                    "skill_gap": gap,
+                    "salary_prediction": salary,
+                    "strengths": strengths,
+                    "weaknesses": weaknesses,
+                    "market_data": {
+                        "median_salary": career.get("median_salary_usd"),
+                        "market_demand": career.get("market_demand"),
+                        "growth_rate": career.get("growth_rate_percent"),
+                        "automation_risk": career.get("automation_risk_percent"),
+                    },
+                }
+            )
 
         return {
             "careers_compared": len(comparisons),
             "comparisons": comparisons,
         }
 
-    async def _get_careers_by_ids(
-        self, career_ids: list[str]
-    ) -> list[dict[str, Any]]:
-        """Load careers from DB by IDs, falling back to seed data."""
+    async def _get_careers_by_ids(self, career_ids: list[str]) -> list[dict[str, Any]]:
+        """Resolve every requested ID against the active catalog."""
         careers: list[dict[str, Any]] = []
 
-        for cid in career_ids:
+        for cid in dict.fromkeys(career_ids):
             try:
                 career_uuid = uuid.UUID(cid)
                 db_career = await self.career_repo.get_by_id(career_uuid)
-                if db_career:
-                    careers.append({
-                        "id": str(db_career.id),
-                        "title": db_career.title,
-                        "category": db_career.category,
-                        "description": db_career.description,
-                        "short_description": db_career.short_description,
-                        "median_salary_usd": db_career.median_salary_usd,
-                        "salary_range_low": db_career.salary_range_low,
-                        "salary_range_high": db_career.salary_range_high,
-                        "growth_rate_percent": db_career.growth_rate_percent,
-                        "automation_risk_percent": db_career.automation_risk_percent,
-                        "market_demand": db_career.market_demand,
-                        "required_skills": db_career.required_skills or {},
-                        "preferred_skills": db_career.preferred_skills or {},
-                        "required_education": db_career.required_education,
-                        "typical_experience_years": db_career.typical_experience_years,
-                        "required_certifications": db_career.required_certifications or [],
-                        "work_environment": db_career.work_environment,
-                    })
-            except (ValueError, AttributeError):
-                # If UUID is invalid, try matching by title in seed data
-                for seed in CAREER_SEED_DATA:
-                    if seed.get("title", "").lower() == cid.lower():
-                        careers.append(seed)
-                        break
+                if db_career and db_career.is_active:
+                    careers.append(
+                        {
+                            "id": str(db_career.id),
+                            "title": db_career.title,
+                            "category": db_career.category,
+                            "description": db_career.description,
+                            "short_description": db_career.short_description,
+                            "median_salary_usd": db_career.median_salary_usd,
+                            "salary_range_low": db_career.salary_range_low,
+                            "salary_range_high": db_career.salary_range_high,
+                            "growth_rate_percent": db_career.growth_rate_percent,
+                            "automation_risk_percent": db_career.automation_risk_percent,
+                            "market_demand": db_career.market_demand,
+                            "required_skills": db_career.required_skills or {},
+                            "preferred_skills": db_career.preferred_skills or {},
+                            "required_education": db_career.required_education,
+                            "typical_experience_years": db_career.typical_experience_years,
+                            "required_certifications": db_career.required_certifications or [],
+                            "work_environment": db_career.work_environment,
+                        }
+                    )
+                else:
+                    raise NotFoundException(message="A requested career is missing or inactive.")
+            except ValueError:
+                raise NotFoundException(message="Invalid career ID.") from None
 
         if not careers:
             raise NotFoundException(message="No careers found for the provided IDs.")
 
         return careers
 
-    def _extract_skill_info(self, profile_data: dict) -> list[dict]:
+    def _extract_skill_info(self, profile_data: dict[str, Any]) -> list[dict[str, Any]]:
         """Helper to extract skill info from profile data for gap analysis."""
         return [
             {

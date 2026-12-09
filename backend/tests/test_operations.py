@@ -1,0 +1,114 @@
+import gzip
+from pathlib import Path
+import sqlite3
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi import Response
+from pydantic import ValidationError
+from sqlalchemy.engine import make_url
+
+from app.config import Settings, get_settings
+from app.api.v1.endpoints.health import readiness_check
+from app.services.backup_service import create_database_backup
+
+
+async def test_failed_readiness_is_503_and_sanitized():
+    session = AsyncMock()
+    session.execute.side_effect = RuntimeError("secret-host-password")
+    response = Response()
+    result = await readiness_check(response, session, get_settings())
+    assert response.status_code == 503
+    assert "secret-host-password" not in str(result)
+    session.rollback.assert_awaited_once()
+
+
+def test_backup_uses_configured_database_and_can_restore(tmp_path, monkeypatch):
+    source = tmp_path / "selected.db"
+    other = tmp_path / "decisiontwin.db"
+    for path, value in [(source, 42), (other, 99)]:
+        with sqlite3.connect(path) as connection:
+            connection.execute("CREATE TABLE sample (value INTEGER)")
+            connection.execute("INSERT INTO sample VALUES (?)", (value,))
+    monkeypatch.setattr(get_settings(), "database_url", "sqlite+aiosqlite:///" + source.as_posix())
+    monkeypatch.setattr(get_settings(), "backup_directory", str(tmp_path / "snapshots"))
+    for _ in range(9):
+        backup = Path(create_database_backup())
+    assert len(list(backup.parent.glob("*.gz"))) == 7
+    assert not list(backup.parent.glob("*.partial"))
+    restored = tmp_path / "restored.db"
+    restored.write_bytes(gzip.decompress(backup.read_bytes()))
+    with sqlite3.connect(restored) as connection:
+        assert connection.execute("SELECT value FROM sample").fetchone()[0] == 42
+        assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_missing_backup_source_is_not_created(tmp_path, monkeypatch):
+    missing = tmp_path / "missing.db"
+    monkeypatch.setattr(get_settings(), "database_url", "sqlite+aiosqlite:///" + missing.as_posix())
+    with pytest.raises(FileNotFoundError):
+        create_database_backup()
+    assert not missing.exists()
+
+
+def test_database_component_password_is_encoded():
+    settings = Settings(_env_file=None, database_url=None, postgres_password="p@ss:/?#word")
+    assert make_url(settings.database_dsn).password == "p@ss:/?#word"
+
+
+@pytest.mark.parametrize(
+    ("raw_url", "expected_url"),
+    [
+        ("postgres://user:pass@host:5432/db", "postgresql+asyncpg://user:pass@host:5432/db"),
+        ("postgresql://user:pass@host:5432/db", "postgresql+asyncpg://user:pass@host:5432/db"),
+        (
+            "postgresql+asyncpg://user:pass@host:5432/db",
+            "postgresql+asyncpg://user:pass@host:5432/db",
+        ),
+    ],
+)
+def test_database_url_normalizes_to_asyncpg(raw_url, expected_url):
+    settings = Settings(_env_file=None, database_url=raw_url)
+    assert settings.database_dsn == expected_url
+
+
+def test_cors_origins_strip_trailing_slashes():
+    settings = Settings(
+        _env_file=None,
+        cors_origins="https://twinpath-ai-staging.onrender.com/, http://localhost:5173",
+    )
+    assert settings.cors_origin_list == [
+        "https://twinpath-ai-staging.onrender.com",
+        "http://localhost:5173",
+    ]
+
+
+async def test_production_health_probe_bypasses_https_redirect(monkeypatch):
+    import httpx
+    from app.config import get_settings
+    from app.main import create_app
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("APP_DEBUG", "false")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@localhost:5432/db")
+    monkeypatch.setenv("JWT_SECRET_KEY", "safe-test-secret-of-at-least-32-characters")
+    get_settings.cache_clear()
+    try:
+        app = create_app()
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://10.0.0.12:8000",
+        ) as client:
+            health_resp = await client.get("/api/v1/health")
+            other_resp = await client.get("/api/v1/careers")
+        assert health_resp.status_code == 200
+        assert other_resp.status_code == 308
+    finally:
+        get_settings.cache_clear()
+
+
+def test_production_rejects_debug_and_default_database_password():
+    for options in [{"app_debug": True}, {}]:
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None, database_url=None, app_env="production",
+                     jwt_secret_key="safe-test-secret-of-at-least-32-characters", **options)

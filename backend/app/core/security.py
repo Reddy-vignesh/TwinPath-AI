@@ -12,22 +12,24 @@ Security Notes:
 
 from __future__ import annotations
 
+from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
-from uuid import uuid4
+from typing import Any
+from uuid import UUID, uuid4
 
+import bcrypt
 import jwt
 from fastapi import Depends, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.core.constants import UserRole
 from app.core.exceptions import ForbiddenException, UnauthorizedException
+from app.db.session import get_db
+from app.models.user import RefreshToken, User
 
-if TYPE_CHECKING:
-    pass
-
-import bcrypt
 
 def hash_password(plain_password: str) -> str:
     """
@@ -59,6 +61,8 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     Returns:
         True if the password matches the hash.
     """
+    if len(plain_password.encode()) > 72:
+        return False
     try:
         return bcrypt.checkpw(
             plain_password.encode("utf-8"),
@@ -133,6 +137,7 @@ def create_refresh_token(
     payload: dict[str, Any] = {
         "sub": subject,
         "type": "refresh",
+        "ver": 2,
         "iat": now,
         "exp": expire,
         "jti": str(uuid4()),
@@ -166,12 +171,16 @@ def decode_token(
             token,
             settings.jwt_secret_key,
             algorithms=[settings.jwt_algorithm],
-            options={"require": ["exp", "sub", "type"]},
+            options={"require": ["exp", "sub", "type", "jti", "iat"]},
         )
+        UUID(payload["sub"])
+        UUID(payload["jti"])
+    except (ValueError, TypeError, AttributeError):
+        raise UnauthorizedException(message="Invalid token.") from None
     except jwt.ExpiredSignatureError:
-        raise UnauthorizedException(message="Token has expired.")
+        raise UnauthorizedException(message="Token has expired.") from None
     except jwt.InvalidTokenError:
-        raise UnauthorizedException(message="Invalid token.")
+        raise UnauthorizedException(message="Invalid token.") from None
 
     return payload
 
@@ -195,6 +204,7 @@ class TokenPayload:
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Security(_bearer_scheme),
     settings: Settings = Depends(get_settings),
+    session: AsyncSession = Depends(get_db),
 ) -> TokenPayload:
     """
     FastAPI dependency that extracts and validates the current user from JWT.
@@ -217,10 +227,28 @@ async def get_current_user(
     if payload.get("type") != "access":
         raise UnauthorizedException(message="Invalid token type.")
 
+    uid = UUID(payload["sub"])
+    role = await session.scalar(
+        select(User.role).where(
+            User.id == uid,
+            User.is_active.is_(True),
+            select(RefreshToken.id)
+            .where(
+                RefreshToken.user_id == uid,
+                RefreshToken.token_jti == payload.get("sid", ""),
+                RefreshToken.is_revoked.is_(False),
+                RefreshToken.expires_at > datetime.now(UTC),
+            )
+            .exists(),
+        )
+    )
+    if not role:
+        raise UnauthorizedException(message="Session expired. Please sign in again.")
+    payload["role"] = role
     return TokenPayload(payload)
 
 
-def require_role(*allowed_roles: UserRole):  # noqa: ANN201
+def require_role(*allowed_roles: UserRole) -> Callable[..., Coroutine[Any, Any, TokenPayload]]:
     """
     FastAPI dependency factory that enforces role-based access control.
 

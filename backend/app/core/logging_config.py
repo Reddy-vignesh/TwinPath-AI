@@ -10,9 +10,12 @@ from __future__ import annotations
 import logging
 import logging.config
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import structlog
+
+if TYPE_CHECKING:
+    from collections.abc import MutableMapping
 
 SENSITIVE_KEYS = {
     "password",
@@ -35,21 +38,32 @@ SENSITIVE_KEYS = {
 }
 
 
-def redact_sensitive_data(_logger: Any, _name: str, event_dict: dict[str, Any]) -> dict[str, Any]:
+def redact_sensitive_data(
+    _logger: Any, _name: str, event_dict: MutableMapping[str, Any]
+) -> dict[str, Any]:
     """
     Recursively redact sensitive data (passwords, tokens, API keys, OTPs) from logs.
     """
+
     def _sanitize(value: Any) -> Any:
         if isinstance(value, dict):
             return {
-                k: "[REDACTED]" if str(k).lower() in SENSITIVE_KEYS or any(s in str(k).lower() for s in ("password", "secret", "token", "otp", "api_key")) else _sanitize(v)
+                k: (
+                    "[REDACTED]"
+                    if str(k).lower() in SENSITIVE_KEYS
+                    or any(
+                        s in str(k).lower()
+                        for s in ("password", "secret", "token", "otp", "api_key")
+                    )
+                    else _sanitize(v)
+                )
                 for k, v in value.items()
             }
-        elif isinstance(value, list):
+        if isinstance(value, list):
             return [_sanitize(item) for item in value]
         return value
 
-    return _sanitize(event_dict)
+    return cast("dict[str, Any]", _sanitize(event_dict))
 
 
 def configure_logging(log_level: str = "INFO") -> None:
@@ -89,9 +103,11 @@ def configure_logging(log_level: str = "INFO") -> None:
     formatter = structlog.stdlib.ProcessorFormatter(
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-            structlog.dev.ConsoleRenderer()
-            if log_level == "DEBUG"
-            else structlog.processors.JSONRenderer(),
+            (
+                structlog.dev.ConsoleRenderer()
+                if log_level == "DEBUG"
+                else structlog.processors.JSONRenderer()
+            ),
         ],
         foreign_pre_chain=shared_processors,
     )
@@ -120,4 +136,4 @@ def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     Returns:
         A bound structlog logger with context support.
     """
-    return structlog.get_logger(name)
+    return cast("structlog.stdlib.BoundLogger", structlog.get_logger(name))

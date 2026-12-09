@@ -1,0 +1,24 @@
+# Only runtime source and build inputs may enter the Docker context.
+**
+!Dockerfile
+!.dockerignore
+!requirements.txt
+!app/
+!app/**
+!alembic/
+!alembic/**
+!alembic.ini
+!seed_skills.py
+!seed_careers.py
+
+# Also exclude private/generated files nested under allowed source directories.
+**/.env
+**/.env.*
+**/__pycache__
+**/*.pyc
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.gz
+**/*.pem
+**/*.key

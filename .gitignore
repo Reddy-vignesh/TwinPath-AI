@@ -24,6 +24,7 @@ pip-wheel-metadata/
 
 # ── Virtual Environments ───────────────────────────────────────────
 .venv/
+.venv-*/
 venv/
 ENV/
 env/
@@ -56,10 +57,7 @@ frontend/.vite/
 
 # ── Environment Variables ──────────────────────────────────────────
 .env
-.env.local
-.env.development
-.env.test
-.env.production
+.env.*
 !.env.example
 
 # ── Docker ─────────────────────────────────────────────────────────
@@ -87,6 +85,7 @@ Desktop.ini
 *.pickle
 *.h5
 *.onnx
+*.npy
 mlruns/
 mlflow-artifacts/
 *.faiss
@@ -100,11 +99,19 @@ alembic/versions/.keep
 *.bak
 *.tmp
 *.temp
-*.db
-*.sqlite
-*.sqlite3
 .gemini/
+.agent/
+.agents/
+skills-lock.json
+mypy-results.txt
+backups/
 
 # ── Security Audit Artifacts ───────────────────────────────────────
 # Never commit internal security reports to version control
 .security/
+
+# Local database snapshots and repairs
+*.db
+*.db-*
+*.sqlite*
+*.db.gz

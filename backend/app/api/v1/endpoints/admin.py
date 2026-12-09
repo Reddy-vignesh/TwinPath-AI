@@ -78,12 +78,11 @@ async def get_user(
     service: AdminService = Depends(_get_service),
 ) -> dict[str, Any]:
     """Get detailed user info (admin view)."""
-    from app.repositories.user_repository import UserRepository
-    from sqlalchemy.ext.asyncio import AsyncSession
 
     user = await service.user_repo.get_by_id(user_id)
     if not user:
         from app.core.exceptions import NotFoundException
+
         raise NotFoundException(message="User not found.")
 
     return success_response(
@@ -143,7 +142,10 @@ async def seed_careers(
     result = await service.seed_careers(overwrite=params.overwrite_existing)
     return success_response(
         data=result,
-        message=f"Seeded: {result['created']} created, {result['updated']} updated, {result['skipped']} skipped.",
+        message=(
+            f"Seeded: {result['created']} created, {result['updated']} updated, "
+            f"{result['skipped']} skipped."
+        ),
     )
 
 
@@ -161,7 +163,9 @@ async def get_audit_logs(
 ) -> dict[str, Any]:
     """Retrieve audit logs with optional filtering."""
     result = await service.get_audit_logs(
-        page=page, page_size=page_size,
-        user_id=user_id, action=action,
+        page=page,
+        page_size=page_size,
+        user_id=user_id,
+        action=action,
     )
     return success_response(data=result, message=f"Found {result['total']} logs.")

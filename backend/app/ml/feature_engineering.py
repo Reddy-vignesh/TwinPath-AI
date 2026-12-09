@@ -18,27 +18,25 @@ Vector layout (216D total):
 
 from __future__ import annotations
 
-from typing import Any
+import hashlib
+from datetime import UTC, datetime
+from typing import Any, ClassVar
 
 import numpy as np
 import structlog
 
 from app.core.constants import (
-    ACADEMIC_FEATURE_DIM,
-    BEHAVIOR_FEATURE_DIM,
-    CAREER_GOAL_FEATURE_DIM,
-    CERTIFICATION_FEATURE_DIM,
     FEATURE_GROUP_RANGES,
-    INTEREST_FEATURE_DIM,
     PROFICIENCY_MAX,
-    PROJECT_FEATURE_DIM,
-    PSYCHOMETRIC_FEATURE_DIM,
-    RESUME_FEATURE_DIM,
-    SKILL_FEATURE_DIM,
     TOTAL_FEATURE_DIM,
 )
+from app.ml.seed_skills import SKILL_SEED
 
 logger = structlog.get_logger(__name__)
+
+
+def stable_hash(value: str) -> int:
+    return int.from_bytes(hashlib.sha256(value.encode()).digest()[:8], "big")
 
 
 class FeatureEngineer:
@@ -55,24 +53,50 @@ class FeatureEngineer:
     """
 
     # ── Skill category to index mapping ────────────────────────
-    SKILL_CATEGORIES = [
-        "programming_language", "framework", "database", "devops",
-        "cloud", "data_science", "soft_skill", "domain_knowledge",
-        "tool", "other",
+    SKILL_CATEGORIES: ClassVar = [
+        "programming_language",
+        "framework",
+        "database",
+        "devops",
+        "cloud",
+        "data_science",
+        "soft_skill",
+        "domain_knowledge",
+        "tool",
+        "other",
     ]
 
-    INTEREST_CATEGORIES = [
-        "technology", "business", "creative", "science",
-        "healthcare", "education", "social", "engineering", "other",
+    INTEREST_CATEGORIES: ClassVar = [
+        "technology",
+        "business",
+        "creative",
+        "science",
+        "healthcare",
+        "education",
+        "social",
+        "engineering",
+        "other",
     ]
 
-    DEGREE_LEVELS = {
-        "high school": 0.2, "diploma": 0.3, "associate": 0.4,
-        "bachelor": 0.6, "bachelors": 0.6, "b.tech": 0.6, "b.sc": 0.6,
-        "b.e": 0.6, "bca": 0.5, "bba": 0.5,
-        "master": 0.8, "masters": 0.8, "m.tech": 0.8, "m.sc": 0.8,
-        "mba": 0.8, "mca": 0.75,
-        "phd": 1.0, "doctorate": 1.0,
+    DEGREE_LEVELS: ClassVar = {
+        "high school": 0.2,
+        "diploma": 0.3,
+        "associate": 0.4,
+        "bachelor": 0.6,
+        "bachelors": 0.6,
+        "b.tech": 0.6,
+        "b.sc": 0.6,
+        "b.e": 0.6,
+        "bca": 0.5,
+        "bba": 0.5,
+        "master": 0.8,
+        "masters": 0.8,
+        "m.tech": 0.8,
+        "m.sc": 0.8,
+        "mba": 0.8,
+        "mca": 0.75,
+        "phd": 1.0,
+        "doctorate": 1.0,
     }
 
     def build_vector(self, profile_data: dict[str, Any]) -> np.ndarray:
@@ -90,8 +114,9 @@ class FeatureEngineer:
         vector = np.zeros(TOTAL_FEATURE_DIM, dtype=np.float32)
 
         # Build each feature group
-        self._encode_academics(vector, profile_data.get("academics", []),
-                               profile_data.get("profile", {}))
+        self._encode_academics(
+            vector, profile_data.get("academics", []), profile_data.get("profile", {})
+        )
         self._encode_skills(vector, profile_data.get("skills", []))
         self._encode_interests(vector, profile_data.get("interests", []))
         self._encode_career_goals(vector, profile_data.get("profile", {}))
@@ -111,8 +136,8 @@ class FeatureEngineer:
     def _encode_academics(
         self,
         vector: np.ndarray,
-        academics: list[dict],
-        profile: dict,
+        academics: list[dict[str, Any]],
+        profile: dict[str, Any],
     ) -> None:
         """
         Academic features (32D):
@@ -125,7 +150,7 @@ class FeatureEngineer:
         [15:25] Institution tier proxy (length-based, placeholder)
         [25:32] Course diversity score + padding
         """
-        start, end = FEATURE_GROUP_RANGES["academic"]
+        start, _end = FEATURE_GROUP_RANGES["academic"]
 
         # CGPA normalization
         cgpa = profile.get("current_cgpa", 0) or 0
@@ -133,27 +158,28 @@ class FeatureEngineer:
 
         # Degree level
         degree = (profile.get("highest_degree") or "").lower()
-        vector[start + 1] = self.DEGREE_LEVELS.get(degree, 0.3)
+        vector[start + 1] = max(
+            (level for name, level in self.DEGREE_LEVELS.items() if name in degree), default=0.0
+        )
 
         # Number of records
         vector[start + 2] = min(len(academics) / 5.0, 1.0)
 
         # Is current student
-        vector[start + 3] = 1.0 if any(
-            a.get("is_current", False) for a in academics
-        ) else 0.0
+        vector[start + 3] = 1.0 if any(a.get("is_current", False) for a in academics) else 0.0
 
         # Graduation year recency
         grad_year = profile.get("graduation_year")
         if grad_year:
-            from datetime import datetime
-            years_since = max(0, datetime.now().year - grad_year)
+            from datetime import UTC, datetime
+
+            years_since = max(0, datetime.now(UTC).year - grad_year)
             vector[start + 4] = max(0, 1.0 - years_since / 20.0)
 
         # Major encoding (simplified hash-based distribution)
         major = (profile.get("current_major") or "").lower()
         if major:
-            idx = hash(major) % 10
+            idx = stable_hash(major) % 10
             vector[start + 5 + idx] = 1.0
 
         # Course diversity from academic records
@@ -161,12 +187,10 @@ class FeatureEngineer:
         for record in academics:
             for grade in record.get("course_grades", []):
                 all_courses.append(grade.get("course_name", ""))
-        unique_subjects = len(set(c.split()[0] for c in all_courses if c))
+        unique_subjects = len({c.split()[0] for c in all_courses if c})
         vector[start + 25] = min(unique_subjects / 20.0, 1.0)
 
-    def _encode_skills(
-        self, vector: np.ndarray, skills: list[dict]
-    ) -> None:
+    def _encode_skills(self, vector: np.ndarray, skills: list[dict[str, Any]]) -> None:
         """
         Skill features (64D):
         [0:10]  Category distribution (10 categories, normalized counts)
@@ -177,8 +201,33 @@ class FeatureEngineer:
         [50:55] Aggregate stats: count, mean, median, std, max proficiency
         [55:64] Skill breadth/depth metrics + padding
         """
-        start, end = FEATURE_GROUP_RANGES["skill"]
+        start, _end = FEATURE_GROUP_RANGES["skill"]
 
+        if not skills:
+            return
+
+        canonical: dict[str, dict[str, Any]] = {}
+        categories = {name.casefold(): category for name, category, _ in SKILL_SEED}
+        aliases = {
+            "programming": "programming_language",
+            "soft_skills": "soft_skill",
+            "data": "data_science",
+            "engineering": "domain_knowledge",
+        }
+        for item in skills:
+            skill = item.get("skill", item)
+            name = skill.get("name", "").strip().casefold()
+            if not name:
+                continue
+            category = categories.get(name, skill.get("category", "other"))
+            category = aliases.get(category, category)
+            category = category if category in self.SKILL_CATEGORIES else "other"
+            row = {**item, "name": name, "category": category}
+            if name not in canonical or row.get("proficiency_level", 0) > canonical[name].get(
+                "proficiency_level", 0
+            ):
+                canonical[name] = row
+        skills = sorted(canonical.values(), key=lambda s: s["name"])
         if not skills:
             return
 
@@ -229,14 +278,9 @@ class FeatureEngineer:
         vector[start + 55] = len(cat_counts) / len(self.SKILL_CATEGORIES)
         vector[start + 56] = float(np.mean(arr))
         # Specialization ratio (max / mean)
-        vector[start + 57] = (
-            float(np.max(arr) / np.mean(arr))
-            if np.mean(arr) > 0 else 0.0
-        )
+        vector[start + 57] = float(np.max(arr) / np.mean(arr)) if np.mean(arr) > 0 else 0.0
 
-    def _encode_interests(
-        self, vector: np.ndarray, interests: list[dict]
-    ) -> None:
+    def _encode_interests(self, vector: np.ndarray, interests: list[dict[str, Any]]) -> None:
         """
         Interest features (24D):
         [0:9]   Category intensity distribution
@@ -261,9 +305,7 @@ class FeatureEngineer:
                 vector[start + idx] = np.mean(intensities)
                 vector[start + 9 + idx] = 1.0
 
-        all_intensities = [
-            (i.get("intensity_level", 1) or 1) / 10.0 for i in interests
-        ]
+        all_intensities = [(i.get("intensity_level", 1) or 1) / 10.0 for i in interests]
         arr = np.array(all_intensities)
         vector[start + 18] = min(len(interests) / 10.0, 1.0)
         vector[start + 19] = float(np.mean(arr))
@@ -271,9 +313,7 @@ class FeatureEngineer:
 
         vector[start + 21] = len(cat_intensity) / len(self.INTEREST_CATEGORIES)
 
-    def _encode_career_goals(
-        self, vector: np.ndarray, profile: dict
-    ) -> None:
+    def _encode_career_goals(self, vector: np.ndarray, profile: dict[str, Any]) -> None:
         """
         Career goal features (16D):
         [0:8]  Primary goal hash encoding
@@ -286,12 +326,12 @@ class FeatureEngineer:
 
         primary = (profile.get("career_goal_primary") or "").lower()
         if primary:
-            idx = hash(primary) % 8
+            idx = stable_hash(primary) % 8
             vector[start + idx] = 1.0
 
         industry = (profile.get("preferred_industry") or "").lower()
         if industry:
-            idx = hash(industry) % 4
+            idx = stable_hash(industry) % 4
             vector[start + 8 + idx] = 1.0
 
         vector[start + 12] = 1.0 if profile.get("career_goal_secondary") else 0.0
@@ -301,9 +341,7 @@ class FeatureEngineer:
         style_map = {"remote": 0.2, "hybrid": 0.5, "onsite": 0.8, "on-site": 0.8}
         vector[start + 14] = style_map.get(work_style, 0.5)
 
-    def _encode_projects(
-        self, vector: np.ndarray, projects: list[dict]
-    ) -> None:
+    def _encode_projects(self, vector: np.ndarray, projects: list[dict[str, Any]]) -> None:
         """
         Project features (20D):
         [0:1]  Project count (normalized)
@@ -324,15 +362,13 @@ class FeatureEngineer:
         team_sizes = [p.get("team_size", 1) or 1 for p in projects]
         vector[start + 1] = min(np.mean(team_sizes) / 10.0, 1.0)
         vector[start + 2] = sum(1 for t in team_sizes if t == 1) / len(projects)
-        vector[start + 3] = sum(
-            1 for p in projects if p.get("is_ongoing")
-        ) / len(projects)
+        vector[start + 3] = sum(1 for p in projects if p.get("is_ongoing")) / len(projects)
 
         # Technology encoding
         tech_counts: dict[int, int] = {}
         for p in projects:
-            for tech in (p.get("technologies") or []):
-                bucket = hash(tech.lower()) % 10
+            for tech in p.get("technologies") or []:
+                bucket = stable_hash(tech.lower()) % 10
                 tech_counts[bucket] = tech_counts.get(bucket, 0) + 1
 
         total_tech = max(sum(tech_counts.values()), 1)
@@ -340,15 +376,10 @@ class FeatureEngineer:
             vector[start + 4 + i] = tech_counts.get(i, 0) / total_tech
 
         # Role diversity
-        roles = set(
-            (p.get("role") or "").lower()
-            for p in projects if p.get("role")
-        )
+        roles = {(p.get("role") or "").lower() for p in projects if p.get("role")}
         vector[start + 14] = min(len(roles) / 5.0, 1.0)
 
-    def _encode_certifications(
-        self, vector: np.ndarray, certs: list[dict]
-    ) -> None:
+    def _encode_certifications(self, vector: np.ndarray, certs: list[dict[str, Any]]) -> None:
         """
         Certification features (12D):
         [0:1]  Count (normalized)
@@ -363,29 +394,21 @@ class FeatureEngineer:
             return
 
         vector[start] = min(len(certs) / 10.0, 1.0)
-        vector[start + 1] = sum(
-            1 for c in certs if c.get("is_verified")
-        ) / len(certs)
+        vector[start + 1] = sum(1 for c in certs if c.get("is_verified")) / len(certs)
 
-        from datetime import date
-        today = date.today()
-        active = sum(
-            1 for c in certs
-            if not c.get("expiry_date") or c["expiry_date"] > today
-        )
+        today = datetime.now(UTC).date()
+        active = sum(1 for c in certs if not c.get("expiry_date") or c["expiry_date"] > today)
         vector[start + 2] = active / len(certs)
 
         issuers: dict[int, int] = {}
         for c in certs:
             org = (c.get("issuing_organization") or "").lower()
-            bucket = hash(org) % 5
+            bucket = stable_hash(org) % 5
             issuers[bucket] = issuers.get(bucket, 0) + 1
         for i in range(5):
             vector[start + 3 + i] = min(issuers.get(i, 0) / len(certs), 1.0)
 
-    def _encode_behaviors(
-        self, vector: np.ndarray, behaviors: list[dict]
-    ) -> None:
+    def _encode_behaviors(self, vector: np.ndarray, behaviors: list[dict[str, Any]]) -> None:
         """
         Behavior features (18D):
         [0:8]  Event type frequency distribution
@@ -400,8 +423,14 @@ class FeatureEngineer:
             return
 
         event_types = [
-            "login", "career_view", "skill_update", "interest_update",
-            "profile_update", "recommendation_view", "simulation_run", "search",
+            "login",
+            "career_view",
+            "skill_update",
+            "interest_update",
+            "profile_update",
+            "recommendation_view",
+            "simulation_run",
+            "search",
         ]
         type_counts: dict[str, int] = {}
         for b in behaviors:
@@ -415,12 +444,10 @@ class FeatureEngineer:
         vector[start + 8] = min(total / 100.0, 1.0)
         vector[start + 9] = len(type_counts) / len(event_types)
 
-        sessions = set(b.get("session_id") for b in behaviors if b.get("session_id"))
+        sessions = {b.get("session_id") for b in behaviors if b.get("session_id")}
         vector[start + 10] = min(len(sessions) / 20.0, 1.0)
 
-    def _encode_psychometrics(
-        self, vector: np.ndarray, assessments: list[dict]
-    ) -> None:
+    def _encode_psychometrics(self, vector: np.ndarray, assessments: list[dict[str, Any]]) -> None:
         """
         Psychometric features (20D):
         [0:5]  Big Five traits
@@ -437,8 +464,11 @@ class FeatureEngineer:
         latest = assessments[-1]
 
         traits = [
-            ("openness", 0), ("conscientiousness", 1), ("extraversion", 2),
-            ("agreeableness", 3), ("neuroticism", 4),
+            ("openness", 0),
+            ("conscientiousness", 1),
+            ("extraversion", 2),
+            ("agreeableness", 3),
+            ("neuroticism", 4),
         ]
         trait_values = []
         for trait_name, idx in traits:
@@ -447,8 +477,10 @@ class FeatureEngineer:
             trait_values.append(val)
 
         additional = [
-            ("risk_tolerance", 5), ("creativity_score", 6),
-            ("leadership_score", 7), ("analytical_score", 8),
+            ("risk_tolerance", 5),
+            ("creativity_score", 6),
+            ("leadership_score", 7),
+            ("analytical_score", 8),
             ("communication_score", 9),
         ]
         for trait_name, idx in additional:

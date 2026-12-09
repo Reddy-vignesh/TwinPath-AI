@@ -7,11 +7,11 @@ was recommended to a student. Transparency builds trust.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 
-from app.core.constants import FEATURE_GROUP_RANGES, RECOMMENDATION_WEIGHTS
+from app.core.constants import FEATURE_GROUP_RANGES
 
 
 class RecommendationExplainer:
@@ -22,7 +22,7 @@ class RecommendationExplainer:
     and translates that into actionable, student-friendly explanations.
     """
 
-    FEATURE_DESCRIPTIONS: dict[str, str] = {
+    FEATURE_DESCRIPTIONS: ClassVar = {
         "skill": "Your skills closely align with this career's requirements",
         "interest": "Your interests match well with this career domain",
         "academic": "Your academic background supports this career path",
@@ -68,15 +68,10 @@ class RecommendationExplainer:
 
         # Normalize contributions to percentages
         if total_contribution > 0:
-            contributions = {
-                k: round(v / total_contribution, 4)
-                for k, v in contributions.items()
-            }
+            contributions = {k: round(v / total_contribution, 4) for k, v in contributions.items()}
 
         # Sort by contribution (highest first)
-        sorted_contributions = sorted(
-            contributions.items(), key=lambda x: x[1], reverse=True
-        )
+        sorted_contributions = sorted(contributions.items(), key=lambda x: x[1], reverse=True)
 
         # Generate top reasons
         top_reasons: list[str] = []
@@ -84,7 +79,7 @@ class RecommendationExplainer:
             if score > 0.05:  # Only include meaningful contributions
                 reason = self.FEATURE_DESCRIPTIONS.get(group, "")
                 if reason:
-                    top_reasons.append(f"{reason} ({score:.0%} match)")
+                    top_reasons.append(f"{reason} ({score:.0%} of similarity contribution)")
 
         # Add skill gap insights
         if skill_gap:
@@ -95,9 +90,7 @@ class RecommendationExplainer:
                     f"required skills"
                 )
             elif skill_gap.get("priority_learning"):
-                top_skills = [
-                    s["skill"] for s in skill_gap["priority_learning"][:3]
-                ]
+                top_skills = [s["skill"] for s in skill_gap["priority_learning"][:3]]
                 top_reasons.append(
                     f"Focus on learning: {', '.join(top_skills)} to strengthen your fit"
                 )
@@ -107,16 +100,14 @@ class RecommendationExplainer:
         weakest = sorted_contributions[-3:]
         for group, score in weakest:
             if score < 0.1:
-                suggestions.append(
-                    self._get_suggestion(group, career_metadata)
-                )
+                suggestions.append(self._get_suggestion(group, career_metadata))
 
         return {
             "top_reasons": top_reasons,
             "feature_contributions": dict(sorted_contributions),
             "suggestions_to_improve": [s for s in suggestions if s],
             "confidence_level": self._classify_confidence(
-                sum(s for _, s in sorted_contributions[:3])
+                float(np.dot(student_vector, career_vector))
             ),
         }
 
@@ -124,11 +115,11 @@ class RecommendationExplainer:
         """Classify recommendation confidence based on top-3 feature alignment."""
         if top3_sum >= 0.7:
             return "high"
-        elif top3_sum >= 0.4:
+        if top3_sum >= 0.4:
             return "medium"
         return "low"
 
-    def _get_suggestion(self, group: str, career: dict) -> str:
+    def _get_suggestion(self, group: str, career: dict[str, Any]) -> str:
         """Generate a targeted improvement suggestion for a weak feature group."""
         suggestions_map: dict[str, str] = {
             "skill": f"Build skills relevant to {career.get('title', 'this career')}",

@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """
 Decision Twin AI — Authentication Endpoints.
 
@@ -9,24 +7,46 @@ and current user retrieval.
 All endpoints return consistent response envelopes.
 """
 
-from app.schemas.auth import ResetPasswordRequest, VerifyOTPRequest, SendOTPRequest
-from app.core.disposable_email import is_disposable_email
-from app.core.bot_protection import verify_bot_shield
+from __future__ import annotations
 
+import hmac
+import secrets
+import ssl
+from datetime import UTC, datetime
 from typing import Any
+
+import jwt
 import structlog
-from fastapi import APIRouter, Body, Depends, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
-from app.core.exceptions import UnauthorizedException
+from app.core.bot_protection import verify_bot_shield
+from app.core.disposable_email import is_disposable_email
+from app.core.exceptions import (
+    BadRequestException,
+    ServiceUnavailableException,
+    UnauthorizedException,
+)
 from app.core.response import success_response
-from app.core.security import TokenPayload, get_current_user
+from app.core.security import TokenPayload, get_current_user, hash_password
 from app.db.session import get_db
+from app.models.auth_limit import AuthLimit
+from app.models.otp import OTPVerification
 from app.repositories.user_repository import RefreshTokenRepository, UserRepository
-from app.schemas.auth import LoginRequest, RefreshTokenRequest, RegisterRequest, GuestLoginRequest
+from app.schemas.auth import (
+    GuestLoginRequest,
+    LoginRequest,
+    RefreshTokenRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    SendOTPRequest,
+)
 from app.schemas.google_auth import GoogleLoginRequest
 from app.schemas.user import UserRead, UserUpdate
+from app.services.auth_limits import reserve
 from app.services.auth_service import AuthService
 
 
@@ -37,8 +57,8 @@ def _set_refresh_cookie(response: Response, refresh_token: str, is_production: b
         value=refresh_token,
         httponly=True,
         secure=is_production,
-        samesite="lax",
-        max_age=7 * 86400,  # 7 days
+        samesite="none" if is_production else "lax",
+        max_age=get_settings().refresh_token_expire_days * 86400,
         path="/api/v1/auth",
     )
 
@@ -49,49 +69,24 @@ def _clear_refresh_cookie(response: Response) -> None:
         key="refresh_token",
         path="/api/v1/auth",
         httponly=True,
-        samesite="lax",
+        secure=get_settings().is_production,
+        samesite="none" if get_settings().is_production else "lax",
     )
 
 
-# ── OTP-Specific Rate Limiter ─────────────────────────────────────
-# Prevents brute-force of 6-digit OTP codes (1M combinations)
-# Separate from the global rate limiter: per-email not per-IP
-import time as _time
-from collections import defaultdict as _defaultdict
-
-_otp_send_log: dict[str, list[float]] = _defaultdict(list)    # email -> timestamps
-_otp_verify_log: dict[str, list[float]] = _defaultdict(list)  # email -> timestamps
-_OTP_SEND_MAX = 3       # max 3 OTP sends
-_OTP_SEND_WINDOW = 300  # per 5 minutes
-_OTP_VERIFY_MAX = 5     # max 5 verify attempts
-_OTP_VERIFY_WINDOW = 600 # per 10 minutes
+_google_keys = jwt.PyJWKClient("https://www.googleapis.com/oauth2/v3/certs", timeout=6)
 
 
-def _otp_send_allowed(email: str) -> bool:
-    """Check if OTP send is allowed for this email address."""
-    now = _time.time()
-    window_start = now - _OTP_SEND_WINDOW
-    _otp_send_log[email] = [t for t in _otp_send_log[email] if t > window_start]
-    if len(_otp_send_log[email]) >= _OTP_SEND_MAX:
-        return False
-    _otp_send_log[email].append(now)
-    return True
-
-
-def _otp_verify_allowed(email: str) -> bool:
-    """Check if OTP verify attempt is allowed for this email address."""
-    now = _time.time()
-    window_start = now - _OTP_VERIFY_WINDOW
-    _otp_verify_log[email] = [t for t in _otp_verify_log[email] if t > window_start]
-    if len(_otp_verify_log[email]) >= _OTP_VERIFY_MAX:
-        return False
-    _otp_verify_log[email].append(now)
-    return True
-
-
-def _otp_verify_reset(email: str) -> None:
-    """Clear the verify counter on success to prevent lockout."""
-    _otp_verify_log[email] = []
+def verify_google(credential: str, client_id: str) -> dict[str, Any]:
+    key = _google_keys.get_signing_key_from_jwt(credential)
+    return jwt.decode(
+        credential,
+        key.key,
+        algorithms=["RS256"],
+        audience=client_id,
+        issuer=["https://accounts.google.com", "accounts.google.com"],
+        options={"require": ["exp", "iat", "sub", "email", "aud", "iss"]},
+    )
 
 
 logger = structlog.get_logger(__name__)
@@ -121,67 +116,42 @@ async def google_login(
     settings: Settings = Depends(get_settings),
     auth_service: AuthService = Depends(_get_auth_service),
 ) -> dict[str, Any]:
-    """1-Click Google OAuth authentication with real token verification."""
-    import httpx
-
-    CLIENT_ID = "1034739387168-sh7hc3g9trqqvnd33upip4di7p5ecsri.apps.googleusercontent.com"
-    
-    email = payload.email
-    first_name = payload.first_name or "Google"
-    last_name = payload.last_name or "User"
-
-    # Verify Access Token with Google
-    if payload.credential and payload.credential != "google_oauth_token_verified":
-        try:
-            # Call Google's tokeninfo endpoint to verify the access token
-            tokeninfo_url = f"https://www.googleapis.com/oauth2/v3/tokeninfo?access_token={payload.credential}"
-            async with httpx.AsyncClient() as client:
-                response_google = await client.get(tokeninfo_url, timeout=10)
-                
-            if response_google.status_code == 200:
-                token_data = response_google.json()
-                # Verify that the token was issued for our app
-                if token_data.get("aud") == CLIENT_ID:
-                    # Token is valid, we can trust the frontend email
-                    pass
-                else:
-                    logger.warning("Google token audience mismatch", expected=CLIENT_ID, got=token_data.get("aud"))
-            else:
-                logger.warning("Google token verification failed", status=response_google.status_code, error=response_google.text)
-                
-        except Exception as e:
-            logger.warning("Google token verification error", error=str(e))
-
-    if not email:
-        email = "google.user@gmail.com"
-
-    GOOGLE_USER_PASSWORD = "GoogleOAuthUserSecured123!"
-
-    # Check if user already exists by email
+    try:
+        claims = await run_in_threadpool(
+            verify_google, payload.credential, settings.google_client_id
+        )
+    except (jwt.PyJWTError, ValueError, OSError):
+        raise UnauthorizedException(message="Google sign-in could not be verified.") from None
+    email = str(claims.get("email", "")).strip().lower()
+    if (
+        claims.get("email_verified") is not True
+        or not claims.get("sub")
+        or claims.get("aud") != settings.google_client_id
+        or not email
+        or not (email.endswith("@gmail.com") or claims.get("hd"))
+    ):
+        raise UnauthorizedException(message="Use email verification for this address.")
     user = await auth_service._user_repo.get_by_email(email)
-    
     if user:
-        # Existing user: generate token pair directly
+        if not user.is_active:
+            raise UnauthorizedException(message="Sign-in unavailable.")
+        if not user.email_verified:
+            # A legacy unverified registration may have been created by someone else.
+            user.hashed_password = "!"
+            user.email_verified = True
+            await auth_service.logout_all(str(user.id))
         token_response = await auth_service._generate_token_pair(user)
     else:
-        # New Google user: register account
-        try:
-            token_response = await auth_service.register(
-                email=email,
-                password=GOOGLE_USER_PASSWORD,
-                first_name=first_name,
-                last_name=last_name,
-            )
-        except Exception as reg_err:
-            logger.error("Google OAuth Registration Error", email=email, error=str(reg_err))
-            from fastapi import HTTPException
-            raise HTTPException(status_code=400, detail=f"Google sign in error: {str(reg_err)}")
-
-    logger.info("Google OAuth Success", email=email)
+        token_response = await auth_service.register(
+            email=email,
+            password=secrets.token_urlsafe(36),
+            first_name=str(claims.get("given_name") or "Google")[:50],
+            last_name=str(claims.get("family_name") or "User")[:50],
+        )
     _set_refresh_cookie(response, token_response.refresh_token, settings.is_production)
 
     return success_response(
-        data=token_response.model_dump(),
+        data=token_response.model_dump(exclude={"refresh_token"}),
         message="Google OAuth login successful.",
     )
 
@@ -203,12 +173,14 @@ async def register(
     await verify_bot_shield(request, payload.model_dump())
 
     # Block disposable/temporary email addresses
-    if is_disposable_email(payload.email):
-        from app.core.exceptions import BadRequestException
+    if await run_in_threadpool(is_disposable_email, payload.email):
         raise BadRequestException(
             message="Temporary or disposable email addresses are not allowed. "
-                    "Please use a permanent email address (e.g. Gmail, Outlook, or your institution email)."
+            "Please use a permanent email address (e.g. Gmail, Outlook, or your institution email)."
         )
+    await consume_code(
+        auth_service._user_repo.session, payload.email, "registration", payload.otp_code
+    )
     token_response = await auth_service.register(
         email=payload.email,
         password=payload.password,
@@ -217,7 +189,7 @@ async def register(
     )
     _set_refresh_cookie(response, token_response.refresh_token, settings.is_production)
     return success_response(
-        data=token_response.model_dump(),
+        data=token_response.model_dump(exclude={"refresh_token"}),
         message="Registration successful.",
     )
 
@@ -238,21 +210,13 @@ async def login(
     await verify_bot_shield(request, payload.model_dump())
 
     # Direct routing for Showcase Demo account credentials
-    if payload.email.lower() in ["demo@decisiontwin.ai", "demo@example.com", "demo@twinpath.ai"]:
-        token_response = await auth_service.showcase_demo_login()
-        _set_refresh_cookie(response, token_response.refresh_token, settings.is_production)
-        return success_response(
-            data=token_response.model_dump(),
-            message="Showcase Demo Twin login successful.",
-        )
-
     token_response = await auth_service.login(
         email=payload.email,
         password=payload.password,
     )
     _set_refresh_cookie(response, token_response.refresh_token, settings.is_production)
     return success_response(
-        data=token_response.model_dump(),
+        data=token_response.model_dump(exclude={"refresh_token"}),
         message="Login successful.",
     )
 
@@ -272,7 +236,7 @@ async def guest_login(
     token_response = await auth_service.guest_login(name=payload.name)
     _set_refresh_cookie(response, token_response.refresh_token, settings.is_production)
     return success_response(
-        data=token_response.model_dump(),
+        data=token_response.model_dump(exclude={"refresh_token"}),
         message="Guest login successful.",
     )
 
@@ -291,7 +255,7 @@ async def showcase_demo_login(
     token_response = await auth_service.showcase_demo_login()
     _set_refresh_cookie(response, token_response.refresh_token, settings.is_production)
     return success_response(
-        data=token_response.model_dump(),
+        data=token_response.model_dump(exclude={"refresh_token"}),
         message="Showcase Demo Twin login successful.",
     )
 
@@ -299,7 +263,9 @@ async def showcase_demo_login(
 @router.post(
     "/refresh",
     summary="Refresh access token",
-    description="Exchange a valid refresh token (from body or httpOnly cookie) for a new token pair.",
+    description=(
+        "Exchange a valid refresh token (from body or httpOnly cookie) " "for a new token pair."
+    ),
 )
 async def refresh_token(
     request: Request,
@@ -309,7 +275,9 @@ async def refresh_token(
     auth_service: AuthService = Depends(_get_auth_service),
 ) -> dict[str, Any]:
     """Refresh the access token using a valid refresh token from JSON body or httpOnly cookie."""
-    raw_token = (payload.refresh_token if payload and payload.refresh_token else None) or request.cookies.get("refresh_token")
+    raw_token = (
+        payload.refresh_token if payload and payload.refresh_token else None
+    ) or request.cookies.get("refresh_token")
     if not raw_token:
         raise UnauthorizedException(message="Refresh token is required.")
 
@@ -318,7 +286,7 @@ async def refresh_token(
     )
     _set_refresh_cookie(response, token_response.refresh_token, settings.is_production)
     return success_response(
-        data=token_response.model_dump(),
+        data=token_response.model_dump(exclude={"refresh_token"}),
         message="Token refreshed successfully.",
     )
 
@@ -335,12 +303,11 @@ async def logout(
     auth_service: AuthService = Depends(_get_auth_service),
 ) -> dict[str, Any]:
     """Logout by revoking the refresh token and clearing the httpOnly cookie."""
-    raw_token = (payload.refresh_token if payload and payload.refresh_token else None) or request.cookies.get("refresh_token")
+    raw_token = (
+        payload.refresh_token if payload and payload.refresh_token else None
+    ) or request.cookies.get("refresh_token")
     if raw_token:
-        try:
-            await auth_service.logout(refresh_token=raw_token)
-        except Exception:
-            pass
+        await auth_service.logout(refresh_token=raw_token)
     _clear_refresh_cookie(response)
     return success_response(
         data=None,
@@ -391,6 +358,7 @@ async def update_me(
     user = await user_repo.get_by_id(uuid.UUID(current_user.sub))
     if user is None:
         from app.core.exceptions import NotFoundException
+
         raise NotFoundException(message="User not found.")
 
     if payload.first_name is not None:
@@ -408,29 +376,57 @@ async def update_me(
     )
 
 
-def hash_otp(otp: str) -> str:
-    """Hashes the OTP so it isn't stored in plaintext in the database."""
-    import hashlib
-    return hashlib.sha256(otp.encode()).hexdigest()
+def hash_otp(email: str, purpose: str, code: str) -> str:
+    return hmac.digest(
+        get_settings().jwt_secret_key.encode(), f"{purpose}:{email}:{code}".encode(), "sha256"
+    ).hex()
+
+
+async def consume_code(session: AsyncSession, email: str, purpose: str, code: str) -> None:
+    key = await reserve(session, "verify:" + purpose, email, 5, 600)
+    result = await session.execute(
+        update(OTPVerification)
+        .where(
+            OTPVerification.email == email,
+            OTPVerification.purpose == purpose,
+            OTPVerification.otp_code == hash_otp(email, purpose, code),
+            OTPVerification.is_used.is_(False),
+            OTPVerification.expires_at > datetime.now(UTC),
+        )
+        .values(is_used=True)
+        .returning(OTPVerification.id)
+        .execution_options(synchronize_session="fetch")
+    )
+    if result.first() is None:
+        raise BadRequestException(message="Invalid or expired verification code.")
+    await session.execute(delete(AuthLimit).where(AuthLimit.key == key))
 
 
 def send_email(email_to: str, otp_code: str, purpose: str) -> None:
     """Sends OTP code to the recipient email address via Brevo API or SMTP."""
     import smtplib
-    from email.mime.text import MIMEText
     from email.mime.multipart import MIMEMultipart
-    from app.config import get_settings
+    from email.mime.text import MIMEText
+
     import httpx
+
+    from app.config import get_settings
 
     settings = get_settings()
 
     sender_email = settings.smtp_from_email or settings.smtp_user or "noreply@twinpath.com"
     subject = "TwinPath AI - Your Verification Code"
-    
+
     if purpose == "password_reset":
-        body_text = f"Hello,\n\nYou requested a password reset. Your 6-digit code is: {otp_code}\n\nThis code expires in 10 minutes.\n\nBest regards,\nTwinPath AI Team"
+        body_text = (
+            f"Hello,\n\nYou requested a password reset. Your 6-digit code is: {otp_code}"
+            "\n\nThis code expires in 10 minutes.\n\nBest regards,\nTwinPath AI Team"
+        )
     else:
-        body_text = f"Welcome to TwinPath AI!\n\nYour 6-digit email verification code is: {otp_code}\n\nThis code expires in 10 minutes.\n\nBest regards,\nTwinPath AI Team"
+        body_text = (
+            f"Welcome to TwinPath AI!\n\nYour 6-digit email verification code is: {otp_code}"
+            "\n\nThis code expires in 10 minutes.\n\nBest regards,\nTwinPath AI Team"
+        )
 
     # 1. Try Brevo API first (Bypasses SMTP port blocking)
     if settings.brevo_api_key:
@@ -438,15 +434,15 @@ def send_email(email_to: str, otp_code: str, purpose: str) -> None:
         headers = {
             "accept": "application/json",
             "api-key": settings.brevo_api_key,
-            "content-type": "application/json"
+            "content-type": "application/json",
         }
         payload = {
             "sender": {"name": "TwinPath AI", "email": sender_email},
             "to": [{"email": email_to}],
             "subject": subject,
-            "textContent": body_text
+            "textContent": body_text,
         }
-        
+
         try:
             with httpx.Client() as client:
                 response = client.post(url, headers=headers, json=payload, timeout=15)
@@ -455,16 +451,11 @@ def send_email(email_to: str, otp_code: str, purpose: str) -> None:
             return
         except Exception as e:
             logger.error("Failed to send email via Brevo API", error=str(e), email=email_to)
-            raise Exception(f"Brevo API error: {str(e)}")
+            raise RuntimeError("Email delivery failed") from e
 
     # 2. Fallback to SMTP if no Brevo API key is provided
     if not settings.smtp_user or not settings.smtp_password:
-        logger.warning(
-            "Email bypass (no Brevo API key or SMTP credentials)",
-            email_to=email_to,
-            code=otp_code
-        )
-        return
+        raise RuntimeError("Email delivery is not configured.")
 
     msg = MIMEMultipart()
     msg["From"] = sender_email
@@ -474,17 +465,21 @@ def send_email(email_to: str, otp_code: str, purpose: str) -> None:
 
     try:
         if settings.smtp_port == 465:
-            with smtplib.SMTP_SSL(settings.smtp_host, 465, timeout=15) as server:
+            with smtplib.SMTP_SSL(
+                settings.smtp_host, 465, timeout=15, context=ssl.create_default_context()
+            ) as server:
                 server.login(settings.smtp_user, settings.smtp_password)
                 server.sendmail(sender_email, email_to, msg.as_string())
         else:
             try:
                 with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
-                    server.starttls()
+                    server.starttls(context=ssl.create_default_context())
                     server.login(settings.smtp_user, settings.smtp_password)
                     server.sendmail(sender_email, email_to, msg.as_string())
             except Exception:
-                with smtplib.SMTP_SSL(settings.smtp_host, 465, timeout=15) as server:
+                with smtplib.SMTP_SSL(
+                    settings.smtp_host, 465, timeout=15, context=ssl.create_default_context()
+                ) as server:
                     server.login(settings.smtp_user, settings.smtp_password)
                     server.sendmail(sender_email, email_to, msg.as_string())
         logger.info("SMTP Email sent successfully", email=email_to)
@@ -493,212 +488,77 @@ def send_email(email_to: str, otp_code: str, purpose: str) -> None:
         raise e
 
 
-@router.post("/send-otp", summary="Send 6-digit OTP code to email", status_code=200)
+@router.post("/send-otp")
 async def send_otp(
-    payload: SendOTPRequest = Body(...),
-    session: AsyncSession = Depends(get_db),
+    payload: SendOTPRequest, session: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
-    """Generate, hash, and store a 6-digit OTP code, then send email."""
-    import secrets
-    from app.models.otp import OTPVerification
-    from sqlalchemy import update
-    from app.core.exceptions import BadRequestException
-    from app.config import get_settings
-
-    # Block disposable/temporary email addresses before doing any work
-    if is_disposable_email(payload.email):
-        raise BadRequestException(
-            message="Temporary or disposable email addresses are not allowed. "
-                    "Please use a permanent email address (e.g. Gmail, Outlook, or your institution email)."
+    email, purpose = payload.email.lower(), payload.purpose
+    key = await reserve(session, "send", email, 3, 300)
+    if purpose == "registration" and await run_in_threadpool(is_disposable_email, email):
+        raise BadRequestException(message="Please use a permanent email address.")
+    response = success_response(data=None, message="If eligible, you will receive a code.")
+    settings = get_settings()
+    if not (settings.brevo_api_key or (settings.smtp_user and settings.smtp_password)):
+        raise ServiceUnavailableException(message="Email verification is unavailable.")
+    exists = await UserRepository(session).email_exists(email)
+    if exists != (purpose == "password_reset"):
+        return response
+    code = f"{secrets.randbelow(1000000):06d}"
+    # Serialize resends for the same mailbox across workers.
+    await session.execute(
+        update(AuthLimit).where(AuthLimit.key == key).values(until=AuthLimit.until)
+    )
+    await session.execute(
+        delete(OTPVerification).where(
+            OTPVerification.email == email, OTPVerification.purpose == purpose
         )
-
-    # Dedicated OTP send rate limit: max 3 per 5 minutes per email
-    if not _otp_send_allowed(payload.email):
-        raise BadRequestException(
-            message="Too many verification code requests. Please wait 5 minutes before trying again."
-        )
-
+    )
+    session.add(
+        OTPVerification(email=email, purpose=purpose, otp_code=hash_otp(email, purpose, code))
+    )
+    await session.flush()
     try:
-        # 1. Invalidate previous unused OTPs for this email/purpose
-        await session.execute(
-            update(OTPVerification)
-            .where(
-                OTPVerification.email == payload.email,
-                OTPVerification.purpose == payload.purpose,
-                OTPVerification.is_used == False,
-            )
-            .values(is_used=True)
-        )
-
-        # 2. Cryptographically secure 6-digit random code
-        otp_code = f"{secrets.randbelow(900000) + 100000}"
-
-        # 3. Hash the code before storing
-        hashed_otp = hash_otp(otp_code)
-
-        # 4. Create database record
-        otp = OTPVerification(
-            email=payload.email,
-            otp_code=hashed_otp,
-            purpose=payload.purpose,
-        )
-        session.add(otp)
-        await session.commit()
-
-        logger.info("OTP Generated", email=payload.email, purpose=payload.purpose)
-
-        # 5. Send email SYNCHRONOUSLY (not as background task)
-        #    This ensures errors propagate back to the user
-        settings = get_settings()
-        email_error = None
-
-        has_email_config = bool(settings.brevo_api_key or (settings.smtp_user and settings.smtp_password))
-
-        if has_email_config:
-            try:
-                send_email(payload.email, otp_code, payload.purpose)
-            except Exception as email_err:
-                email_error = str(email_err)
-                logger.error("Email send failed", error=email_error, email=payload.email)
-        else:
-            logger.warning("Email credentials not configured", email=payload.email)
-
-        # 6. Build response
-        response_data: dict[str, Any] = {"email": payload.email, "purpose": payload.purpose}
-        success_message = f"Verification code sent to {payload.email}."
-
-        if not has_email_config:
-            # Dev-only: log the OTP server-side for testing purposes
-            # NEVER return plaintext OTP in response body (may be logged by proxies)
-            logger.warning(
-                "OTP generated (no email config) — dev use only",
-                email=payload.email,
-                otp_for_dev_testing=otp_code,
-            )
-
-        if email_error:
-            response_data["email_error"] = email_error
-            success_message = f"OTP generated but email delivery failed: {email_error}"
-
-        return success_response(
-            data=response_data,
-            message=success_message,
-        )
-    except Exception as e:
-        await session.rollback()
-        logger.error("Error in send_otp", error=str(e), email=payload.email)
-        raise BadRequestException(message=f"Failed to generate verification code: {str(e)}")
+        await run_in_threadpool(send_email, email, code, purpose)
+    except Exception:
+        raise ServiceUnavailableException(message="Email delivery failed. Please retry.") from None
+    return response
 
 
-@router.post("/verify-otp", summary="Verify 6-digit OTP code", status_code=200)
-async def verify_otp(
-    payload: VerifyOTPRequest = Body(...),
-    session: AsyncSession = Depends(get_db),
-) -> dict[str, Any]:
-    """Verify if the 6-digit OTP code matches stored hash and is active."""
-    from app.models.otp import OTPVerification
-    from sqlalchemy import select
-    from app.core.exceptions import BadRequestException
-
-    # Dedicated OTP verify rate limit: max 5 attempts per 10 minutes per email
-    if not _otp_verify_allowed(payload.email):
-        raise BadRequestException(
-            message="Too many verification attempts. Please request a new code and wait 10 minutes."
-        )
-
-    # Hash incoming OTP to compare against stored hash
-    incoming_hash = hash_otp(payload.otp_code)
-
-    result = await session.execute(
-        select(OTPVerification).where(
-            OTPVerification.email == payload.email,
-            OTPVerification.otp_code == incoming_hash,
-            OTPVerification.purpose == payload.purpose,
-            OTPVerification.is_used == False,
-        ).order_by(OTPVerification.created_at.desc())
-    )
-    otp = result.scalars().first()
-
-    # Generic error message — do NOT distinguish between "wrong code"
-    # and "code not found". Both reveal info that aids user enumeration.
-    if not otp or not otp.is_valid():
-        raise BadRequestException(message="Invalid or expired verification code.")
-
-    # Mark OTP as used to prevent replay attacks
-    otp.is_used = True  # type: ignore[assignment]
-    await session.commit()
-
-    # Clear the verify rate-limit counter on success
-    _otp_verify_reset(payload.email)
-
-    return success_response(
-        data={"verified": True},
-        message="Verification code verified successfully.",
-    )
-
-
-@router.post("/reset-password", summary="Reset password using verified OTP", status_code=200)
+@router.post("/reset-password")
 async def reset_password(
-    payload: ResetPasswordRequest = Body(...),
-    session: AsyncSession = Depends(get_db),
+    payload: ResetPasswordRequest, session: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
-    """Reset user password after OTP verification."""
-    from app.models.otp import OTPVerification
-    from app.repositories.user_repository import UserRepository
-    from app.core.security import hash_password
-    from sqlalchemy import select
-    from app.core.exceptions import BadRequestException, NotFoundException
-
-    incoming_hash = hash_otp(payload.otp_code)
-
-    result = await session.execute(
-        select(OTPVerification).where(
-            OTPVerification.email == payload.email,
-            OTPVerification.otp_code == incoming_hash,
-            OTPVerification.purpose == "password_reset",
-        ).order_by(OTPVerification.created_at.desc())
-    )
-    otp = result.scalars().first()
-
-    if not otp or not otp.is_valid():
-        raise BadRequestException(message="Invalid or expired password reset code.")
-
-    # Mark OTP as used
-    # pyrefly: ignore [bad-assignment]
-    otp.is_used = True
-
-    # Update User Password
-    user_repo = UserRepository(session)
-    user = await user_repo.get_by_email(payload.email)
-    if not user:
-        raise NotFoundException(message="User account not found.")
-
-    new_hash = hash_password(payload.new_password)
-    await user_repo.update(user, {"hashed_password": new_hash})
-    await session.commit()
-
-    return success_response(
-        data=None,
-        message="Password reset successfully! You can now log in with your new password.",
-    )
+    email = payload.email.lower()
+    await consume_code(session, email, "password_reset", payload.otp_code)
+    user = await UserRepository(session).get_by_email(email)
+    if not user or not user.is_active:
+        raise BadRequestException(message="Invalid or expired verification code.")
+    user.hashed_password = await run_in_threadpool(hash_password, payload.new_password)
+    user.email_verified = True
+    await RefreshTokenRepository(session).revoke_all_for_user(user.id)
+    return success_response(data=None, message="Password reset. Please sign in again.")
 
 
 @router.delete("/me", summary="Delete user account", status_code=200)
 async def delete_account(
+    response: Response,
     current_user: TokenPayload = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Permanently delete the authenticated user account and all associated data."""
     import uuid
-    from app.repositories.user_repository import UserRepository
+
     from app.core.exceptions import NotFoundException
+    from app.repositories.user_repository import UserRepository
 
     user_repo = UserRepository(session)
     user = await user_repo.get_by_id(uuid.UUID(current_user.sub))
     if not user:
         raise NotFoundException(message="User account not found.")
 
+    await RefreshTokenRepository(session).revoke_all_for_user(user.id)
     await user_repo.delete(user)
+    _clear_refresh_cookie(response)
     await session.commit()
     logger.info("User Account Deleted", user_id=current_user.sub)
 
@@ -706,4 +566,3 @@ async def delete_account(
         data=None,
         message="Account permanently deleted.",
     )
-

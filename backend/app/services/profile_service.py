@@ -9,23 +9,27 @@ Business logic for:
 
 from __future__ import annotations
 
-import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import structlog
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException, NotFoundException
 from app.models.profile import StudentProfile
+from app.repositories.interest_repository import UserInterestRepository
 from app.repositories.profile_repository import ProfileRepository
 from app.repositories.skill_repository import UserSkillRepository
-from app.repositories.interest_repository import UserInterestRepository
 from app.repositories.twin_repositories import (
     AcademicRecordRepository,
     CertificationRepository,
     ProjectRepository,
 )
-from app.schemas.profile import ProfileCreate, ProfileUpdate
+
+if TYPE_CHECKING:
+    import uuid
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.schemas.profile import ProfileCreate, ProfileUpdate
 
 logger = structlog.get_logger(__name__)
 
@@ -42,9 +46,7 @@ class ProfileService:
         self.certification_repo = CertificationRepository(session)
         self.project_repo = ProjectRepository(session)
 
-    async def create_profile(
-        self, user_id: uuid.UUID, data: ProfileCreate
-    ) -> StudentProfile:
+    async def create_profile(self, user_id: uuid.UUID, data: ProfileCreate) -> StudentProfile:
         """Create a new student profile for a user."""
         existing = await self.profile_repo.get_by_user_id_light(user_id)
         if existing:
@@ -55,7 +57,9 @@ class ProfileService:
             **data.model_dump(exclude_unset=True),
         )
         created = await self.profile_repo.create(profile)
+        await self._recalculate_completeness(created)
         await self.session.commit()
+        await self.session.refresh(created)
 
         logger.info("Profile created", user_id=str(user_id), profile_id=str(created.id))
         return created
@@ -74,9 +78,7 @@ class ProfileService:
             raise NotFoundException(message="Profile not found.")
         return profile
 
-    async def update_profile(
-        self, user_id: uuid.UUID, data: ProfileUpdate
-    ) -> StudentProfile:
+    async def update_profile(self, user_id: uuid.UUID, data: ProfileUpdate) -> StudentProfile:
         """Update profile fields."""
         profile = await self.profile_repo.get_by_user_id_light(user_id)
         if not profile:
@@ -100,7 +102,18 @@ class ProfileService:
         if not profile:
             raise NotFoundException(message="Profile not found.")
 
-        await self.profile_repo.delete(profile.id)
+        await self.session.refresh(
+            profile,
+            [
+                "skills",
+                "interests",
+                "academic_records",
+                "certifications",
+                "projects",
+                "psychometric_assessments",
+            ],
+        )
+        await self.profile_repo.delete(profile)
         await self.session.commit()
         logger.info("Profile deleted", user_id=str(user_id))
 
@@ -119,9 +132,7 @@ class ProfileService:
         await self.session.commit()
         return result
 
-    async def _recalculate_completeness(
-        self, profile: StudentProfile
-    ) -> dict[str, Any]:
+    async def _recalculate_completeness(self, profile: StudentProfile) -> dict[str, Any]:
         """Internal completeness calculation."""
         dimensions: dict[str, float] = {}
         missing: list[str] = []
@@ -129,8 +140,11 @@ class ProfileService:
 
         # Personal info (weight: 10%)
         personal_fields = [
-            profile.date_of_birth, profile.gender, profile.location,
-            profile.bio, profile.phone,
+            profile.date_of_birth,
+            profile.gender,
+            profile.location,
+            profile.bio,
+            profile.phone,
         ]
         personal_score = sum(1 for f in personal_fields if f) / len(personal_fields)
         dimensions["personal_info"] = personal_score
@@ -196,9 +210,7 @@ class ProfileService:
             "certifications": 0.10,
             "career_goals": 0.10,
         }
-        overall = sum(
-            dimensions[dim] * weight for dim, weight in weights.items()
-        )
+        overall = sum(dimensions[dim] * weight for dim, weight in weights.items())
 
         # Update profile
         await self.profile_repo.update_completeness(

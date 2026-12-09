@@ -71,9 +71,11 @@ export const CyberResumeUpload: React.FC<CyberResumeUploadProps> = ({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       onClick={handleClick}
+      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleClick(); } }}
+      aria-disabled={disabled || uploading}
       role="button"
       tabIndex={0}
-      aria-label="Upload Resume PDF for AI Vector Calibration"
+      aria-label="Upload resume PDF for review"
     >
       <input 
         ref={fileInputRef}
@@ -91,7 +93,7 @@ export const CyberResumeUpload: React.FC<CyberResumeUploadProps> = ({
       <div className="cyber-badge-header">
         <span className="cyber-badge">
           <Cpu size={12} color="#38BDF8" />
-          <span>AI EVIDENCE INGESTION ENGINE</span>
+          <span>RESUME TEXT EXTRACTOR</span>
         </span>
         <span className="cyber-format-pill">PDF ONLY</span>
       </div>
@@ -149,10 +151,10 @@ export const CyberResumeUpload: React.FC<CyberResumeUploadProps> = ({
             <div className="cyber-loading-cluster">
               <Loader2 size={24} className="spin" color="#38BDF8" />
               <div className="cyber-upload-title active-pulse">
-                Parsing Neural Vectors & Skills...
+                Extracting resume suggestions...
               </div>
               <div className="cyber-upload-subtext">
-                Extracting GitHub, LinkedIn, academic scores & calibrating 216-D twin weights
+                Finding links, academic details and skill mentions for your review
               </div>
             </div>
           ) : (
@@ -170,7 +172,7 @@ export const CyberResumeUpload: React.FC<CyberResumeUploadProps> = ({
                   <span>Choose PDF Resume</span>
                 </span>
                 <span className="cyber-sub-hint">
-                  Auto-fills verified links, university, CGPA & technical skills
+                  Suggests unverified fields and skills for review before saving
                 </span>
               </div>
             </>
@@ -196,7 +198,7 @@ export const CyberResumeUpload: React.FC<CyberResumeUploadProps> = ({
       >
         <ShieldCheck size={14} color="#38bdf8" style={{ flexShrink: 0 }} />
         <span>
-          <strong style={{ color: '#e2e8f0' }}>Confidential Processing:</strong> Uploaded resume PDFs are parsed in-memory strictly for AI twin calibration. Documents are never sold, shared, or indexed for public LLM training.
+          <strong style={{ color: '#e2e8f0' }}>Confidential Processing:</strong> The parser extracts suggestions without saving profile changes. Review the results before saving fields or adding skills.
         </span>
       </div>
     </div>

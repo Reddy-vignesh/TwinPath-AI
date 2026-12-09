@@ -35,11 +35,11 @@ class UserDistribution(BaseModel):
 class CompletenessDistribution(BaseModel):
     """Twin completeness score distribution across users."""
 
-    excellent: int = 0       # >= 0.8
-    good: int = 0            # >= 0.6
-    moderate: int = 0        # >= 0.4
-    needs_work: int = 0      # >= 0.2
-    minimal: int = 0         # < 0.2
+    excellent: int = 0  # >= 0.8
+    good: int = 0  # >= 0.6
+    moderate: int = 0  # >= 0.4
+    needs_work: int = 0  # >= 0.2
+    minimal: int = 0  # < 0.2
     avg_score: float = 0.0
     median_score: float = 0.0
 

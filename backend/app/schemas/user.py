@@ -26,9 +26,7 @@ class UserRead(BaseModel):
     is_active: bool = Field(description="Whether the account is active")
     email_verified: bool = Field(description="Whether email is verified")
     created_at: datetime = Field(description="Account creation timestamp")
-    last_login_at: datetime | None = Field(
-        default=None, description="Last login timestamp"
-    )
+    last_login_at: datetime | None = Field(default=None, description="Last login timestamp")
 
     model_config = {"from_attributes": True}
 

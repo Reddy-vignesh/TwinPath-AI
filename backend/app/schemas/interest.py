@@ -44,9 +44,7 @@ class UserInterestCreate(BaseModel):
 
 
 class UserInterestUpdate(BaseModel):
-    intensity_level: int | None = Field(
-        None, ge=INTENSITY_MIN, le=INTENSITY_MAX
-    )
+    intensity_level: int | None = Field(None, ge=INTENSITY_MIN, le=INTENSITY_MAX)
     source: str | None = None
 
 

@@ -7,14 +7,18 @@ Extends BaseRepository with user-specific queries.
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select, update
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import RefreshToken, User
 from app.repositories.base import BaseRepository
+
+if TYPE_CHECKING:
+    import uuid
+
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class UserRepository(BaseRepository[User]):
@@ -57,11 +61,7 @@ class UserRepository(BaseRepository[User]):
         Args:
             user_id: The user's UUID.
         """
-        stmt = (
-            update(User)
-            .where(User.id == user_id)
-            .values(last_login_at=datetime.now(UTC))
-        )
+        stmt = update(User).where(User.id == user_id).values(last_login_at=datetime.now(UTC))
         await self._session.execute(stmt)
 
 
@@ -92,11 +92,7 @@ class RefreshTokenRepository(BaseRepository[RefreshToken]):
         Args:
             jti: The JWT ID of the token to revoke.
         """
-        stmt = (
-            update(RefreshToken)
-            .where(RefreshToken.token_jti == jti)
-            .values(is_revoked=True)
-        )
+        stmt = update(RefreshToken).where(RefreshToken.token_jti == jti).values(is_revoked=True)
         await self._session.execute(stmt)
 
     async def revoke_all_for_user(self, user_id: uuid.UUID) -> None:

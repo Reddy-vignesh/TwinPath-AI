@@ -28,7 +28,6 @@ from app.schemas.certification import (
 from app.schemas.project import ProjectCreate, ProjectRead, ProjectUpdate
 from app.services.twin_service import TwinDataService
 
-
 # ══════════════════════════════════════════════════════════════════
 # ACADEMICS
 # ══════════════════════════════════════════════════════════════════
@@ -72,9 +71,7 @@ async def update_academic(
     current_user: TokenPayload = Depends(get_current_user),
     service: TwinDataService = Depends(_get_service),
 ) -> dict[str, Any]:
-    updated = await service.update_academic_record(
-        uuid.UUID(current_user.sub), record_id, payload
-    )
+    updated = await service.update_academic_record(uuid.UUID(current_user.sub), record_id, payload)
     return success_response(
         data=AcademicRecordRead.model_validate(updated).model_dump(mode="json"),
         message="Academic record updated.",
@@ -130,9 +127,7 @@ async def update_certification(
     current_user: TokenPayload = Depends(get_current_user),
     service: TwinDataService = Depends(_get_service),
 ) -> dict[str, Any]:
-    updated = await service.update_certification(
-        uuid.UUID(current_user.sub), cert_id, payload
-    )
+    updated = await service.update_certification(uuid.UUID(current_user.sub), cert_id, payload)
     return success_response(
         data=CertificationRead.model_validate(updated).model_dump(mode="json"),
         message="Certification updated.",
@@ -188,9 +183,7 @@ async def update_project(
     current_user: TokenPayload = Depends(get_current_user),
     service: TwinDataService = Depends(_get_service),
 ) -> dict[str, Any]:
-    updated = await service.update_project(
-        uuid.UUID(current_user.sub), project_id, payload
-    )
+    updated = await service.update_project(uuid.UUID(current_user.sub), project_id, payload)
     return success_response(
         data=ProjectRead.model_validate(updated).model_dump(mode="json"),
         message="Project updated.",

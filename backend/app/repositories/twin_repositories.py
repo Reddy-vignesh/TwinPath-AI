@@ -7,10 +7,9 @@ with profile-scoped queries.
 
 from __future__ import annotations
 
-import uuid
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.academic import AcademicRecord, CourseGrade
@@ -19,6 +18,10 @@ from app.models.certification import Certification
 from app.models.project import Project
 from app.repositories.base import BaseRepository
 
+if TYPE_CHECKING:
+    import uuid
+
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 # ── Academic ──────────────────────────────────────────────────────
 
@@ -110,11 +113,7 @@ class ProjectRepository(BaseRepository[Project]):
     async def count_by_profile(self, profile_id: uuid.UUID) -> int:
         from sqlalchemy import func
 
-        stmt = (
-            select(func.count())
-            .select_from(Project)
-            .where(Project.profile_id == profile_id)
-        )
+        stmt = select(func.count()).select_from(Project).where(Project.profile_id == profile_id)
         result = await self.session.execute(stmt)
         return result.scalar_one()
 
@@ -144,9 +143,7 @@ class CareerRepository(BaseRepository[Career]):
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    async def get_by_category(
-        self, category: str, limit: int = 50
-    ) -> list[Career]:
+    async def get_by_category(self, category: str, limit: int = 50) -> list[Career]:
         stmt = (
             select(Career)
             .where(Career.is_active.is_(True), Career.category == category)

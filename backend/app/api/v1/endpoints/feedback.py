@@ -1,16 +1,22 @@
 """
 API Endpoint for Feedback & Bug Reports.
 """
-from typing import Optional
-from pydantic import BaseModel
-from fastapi import APIRouter, Depends, HTTPException, status, Header
-from sqlalchemy.ext.asyncio import AsyncSession
-import structlog
-import jwt
 
+from typing import Any
+from uuid import UUID
+
+import structlog
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import get_settings
+from app.core.exceptions import UnauthorizedException
+from app.core.security import get_current_user
 from app.db.session import get_db
 from app.models.feedback import FeedbackReport
-from app.config import get_settings
+from app.models.user import User
 
 logger = structlog.get_logger(__name__)
 
@@ -19,19 +25,19 @@ router = APIRouter(prefix="/feedback", tags=["Feedback"])
 
 class FeedbackCreateRequest(BaseModel):
     report_type: str = "feedback"  # feedback, bug_report, feature_request
-    category: Optional[str] = "general"
-    rating: Optional[int] = 5
+    category: str | None = "general"
+    rating: int | None = 5
     message: str
-    email: Optional[str] = None
-    page_url: Optional[str] = None
+    email: str | None = None
+    page_url: str | None = None
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def submit_feedback(
     body: FeedbackCreateRequest,
     db: AsyncSession = Depends(get_db),
-    authorization: Optional[str] = Header(None),
-):
+    authorization: str | None = Header(None),
+) -> dict[str, Any]:
     """
     Submit user feedback, bug report, or feature request.
     Stores in Supabase database and logs entry for email notification.
@@ -42,20 +48,18 @@ async def submit_feedback(
     user_email = body.email
     user_id = None
 
-    # Try extracting user info from JWT if provided
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization.split(" ")[1]
-        try:
-            settings = get_settings()
-            payload = jwt.decode(token, settings.jwt_secret_key, algorithms=["HS256"])
-            user_id_str = payload.get("sub")
-            if user_id_str:
-                import uuid
-                user_id = uuid.UUID(user_id_str)
-            if not user_email:
-                user_email = payload.get("email")
-        except Exception:
-            pass  # Fallback to guest submission if token invalid/expired
+    if authorization is not None:
+        scheme, _, token = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not token:
+            raise UnauthorizedException(message="Invalid credentials.")
+        current = await get_current_user(
+            HTTPAuthorizationCredentials(scheme=scheme, credentials=token), get_settings(), db
+        )
+        user_id = UUID(current.sub)
+        user = await db.get(User, user_id)
+        if user is None:
+            raise UnauthorizedException(message="User no longer exists.")
+        user_email = user.email
 
     if not user_email:
         user_email = "Guest User"
@@ -87,6 +91,6 @@ async def submit_feedback(
         "data": {
             "report_id": str(report.id),
             "type": report.report_type,
-            "created_at": report.created_at.isoformat() if report.created_at else None
-        }
+            "created_at": report.created_at.isoformat() if report.created_at else None,
+        },
     }

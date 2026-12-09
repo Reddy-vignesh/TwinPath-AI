@@ -9,23 +9,23 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.api.v1.endpoints.admin import router as admin_router
+from app.api.v1.endpoints.analytics import router as analytics_router
 from app.api.v1.endpoints.auth import router as auth_router
 from app.api.v1.endpoints.careers import router as careers_router
+from app.api.v1.endpoints.feedback import router as feedback_router
 from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.endpoints.interests import router as interests_router
 from app.api.v1.endpoints.profiles import router as profiles_router
-from app.api.v1.endpoints.skills import router as skills_router
-from app.api.v1.endpoints.admin import router as admin_router
-from app.api.v1.endpoints.analytics import router as analytics_router
 from app.api.v1.endpoints.recommendations import router as recommendations_router
+from app.api.v1.endpoints.resume import router as resume_router
 from app.api.v1.endpoints.simulations import router as simulations_router
+from app.api.v1.endpoints.skills import router as skills_router
 from app.api.v1.endpoints.twin_data import (
     academics_router,
     certifications_router,
     projects_router,
 )
-from app.api.v1.endpoints.feedback import router as feedback_router
-from app.api.v1.endpoints.resume import router as resume_router
 
 # ── Aggregate Router ──────────────────────────────────────────────
 

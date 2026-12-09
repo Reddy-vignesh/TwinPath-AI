@@ -36,7 +36,9 @@ COPY --from=builder /install /usr/local
 WORKDIR /app
 
 # Copy application code
-COPY . .
+COPY app/ ./app/
+COPY alembic/ ./alembic/
+COPY alembic.ini seed_skills.py seed_careers.py ./
 
 # Create directories for ML models and logs
 RUN mkdir -p /app/ml_models /app/logs && \
@@ -50,19 +52,8 @@ EXPOSE 8000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -f http://localhost:8000/api/v1/health || exit 1
+    CMD curl -f http://localhost:8000/api/v1/health/ready || exit 1
 
-# Run with gunicorn + uvicorn workers for production
-# Workers = 2 * CPU + 1 (default 3 for single-core containers)
-ENV GUNICORN_WORKERS=3
-ENV GUNICORN_TIMEOUT=120
-
-CMD ["python", "-m", "gunicorn", "app.main:app", \
-     "--bind", "0.0.0.0:8000", \
-     "--workers", "3", \
-     "--worker-class", "uvicorn.workers.UvicornWorker", \
-     "--timeout", "120", \
-     "--graceful-timeout", "30", \
-     "--keep-alive", "5", \
-     "--access-logfile", "-", \
-     "--error-logfile", "-"]
+# Migrate before starting the configured worker count (default one).
+ENV PYTHONUNBUFFERED=1
+CMD ["python", "-m", "app.server"]

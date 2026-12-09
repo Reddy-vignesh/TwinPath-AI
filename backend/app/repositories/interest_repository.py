@@ -4,14 +4,18 @@ Decision Twin AI — Interest Repository.
 
 from __future__ import annotations
 
-import uuid
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.interest import Interest, UserInterest
 from app.repositories.base import BaseRepository
+
+if TYPE_CHECKING:
+    import uuid
+
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class InterestCatalogRepository(BaseRepository[Interest]):
@@ -34,11 +38,7 @@ class InterestCatalogRepository(BaseRepository[Interest]):
         return list(result.scalars().all())
 
     async def get_by_category(self, category: str) -> list[Interest]:
-        stmt = (
-            select(Interest)
-            .where(Interest.category == category)
-            .order_by(Interest.name)
-        )
+        stmt = select(Interest).where(Interest.category == category).order_by(Interest.name)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 

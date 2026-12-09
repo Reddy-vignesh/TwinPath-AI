@@ -10,11 +10,16 @@ Multi-layered bot detection system:
 
 from __future__ import annotations
 
+import contextlib
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
 import structlog
-from fastapi import Request
+
 from app.core.exceptions import BadRequestException, ForbiddenException
+
+if TYPE_CHECKING:
+    from fastapi import Request
 
 logger = structlog.get_logger(__name__)
 
@@ -53,7 +58,7 @@ def inspect_honeypot_fields(payload: dict[str, Any] | None) -> None:
         return
 
     for field in HONEYPOT_FIELD_NAMES:
-        if field in payload and payload[field]:
+        if payload.get(field):
             logger.warning(
                 "bot_detected_honeypot_triggered",
                 field=field,
@@ -106,7 +111,5 @@ async def verify_bot_shield(request: Request, payload: dict[str, Any] | None = N
         # Check if form timestamp is included in payload
         ts = payload.get("_form_ts") or payload.get("form_ts")
         if ts:
-            try:
+            with contextlib.suppress(ValueError, TypeError):
                 inspect_form_timing(float(ts))
-            except (ValueError, TypeError):
-                pass

@@ -35,13 +35,13 @@ class SkillGapAnalyzer:
         Returns:
             Dict with strengths, gaps, match_score, and priority learning paths.
         """
-        # Build user skill map: name.lower() -> proficiency_level
+        # Build user skill map: name.strip().casefold() -> proficiency_level
         user_skill_map: dict[str, int] = {}
         for skill in user_skills:
-            name = skill.get("name", "").lower()
+            name = skill.get("name", "").strip().casefold()
             prof = skill.get("proficiency_level", 0)
             if name:
-                user_skill_map[name] = prof
+                user_skill_map[name] = max(user_skill_map.get(name, 0), min(10, max(0, prof)))
 
         required = career.get("required_skills") or {}
         preferred = career.get("preferred_skills") or {}
@@ -51,7 +51,7 @@ class SkillGapAnalyzer:
         gaps: list[dict[str, Any]] = []
 
         for skill_name, required_level in required.items():
-            skill_lower = skill_name.lower()
+            skill_lower = skill_name.strip().casefold()
             user_level = user_skill_map.get(skill_lower, 0)
             required_int = int(required_level) if isinstance(required_level, (int, float)) else 5
 
@@ -73,8 +73,8 @@ class SkillGapAnalyzer:
         preferred_strengths: list[dict[str, Any]] = []
 
         for skill_name, pref_level in preferred.items():
-            skill_lower = skill_name.lower()
-            if skill_lower in {s.lower() for s in required}:
+            skill_lower = skill_name.strip().casefold()
+            if skill_lower in {s.strip().casefold() for s in required}:
                 continue  # Already covered
 
             user_level = user_skill_map.get(skill_lower, 0)
@@ -96,16 +96,26 @@ class SkillGapAnalyzer:
         # Calculate match score
         total_required = len(required)
         met_required = len(strengths)
-        required_score = (met_required / total_required) if total_required > 0 else 1.0
-
-        total_preferred = len(preferred) - len([
-            s for s in preferred if s.lower() in {r.lower() for r in required}
-        ])
+        total_preferred = len(preferred_strengths) + len(preferred_gaps)
         met_preferred = len(preferred_strengths)
-        preferred_score = (met_preferred / total_preferred) if total_preferred > 0 else 1.0
 
-        # Weighted match: 70% required, 30% preferred
-        match_score = 0.7 * required_score + 0.3 * preferred_score
+        def coverage(entries: list[dict[str, Any]], field: str) -> float:
+            return float(
+                sum(min(e["current_level"] / max(e[field], 1), 1) for e in entries) / len(entries)
+            )
+
+        required_entries = strengths + gaps
+        preferred_entries = preferred_strengths + preferred_gaps
+        weight = (0.7 if required_entries else 0) + (0.3 if preferred_entries else 0)
+        match_score = (
+            (
+                (0.7 * coverage(required_entries, "required_level") if required_entries else 0)
+                + (0.3 * coverage(preferred_entries, "preferred_level") if preferred_entries else 0)
+            )
+            / weight
+            if weight
+            else 0.0
+        )
 
         # Priority learning (sorted by gap size, required first)
         priority_learning = sorted(
@@ -114,8 +124,8 @@ class SkillGapAnalyzer:
         )[:10]
 
         # Extra skills the user has beyond requirements
-        all_required_lower = {s.lower() for s in required}
-        all_preferred_lower = {s.lower() for s in preferred}
+        all_required_lower = {s.strip().casefold() for s in required}
+        all_preferred_lower = {s.strip().casefold() for s in preferred}
         bonus_skills = [
             {"skill": name, "proficiency": level}
             for name, level in user_skill_map.items()

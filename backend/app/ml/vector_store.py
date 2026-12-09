@@ -13,6 +13,7 @@ which is equivalent to cosine similarity but faster.
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -28,7 +29,7 @@ logger = structlog.get_logger(__name__)
 # Default index storage path
 INDEX_DIR = Path(os.getenv("ML_MODELS_DIR", "ml_models"))
 INDEX_FILE = INDEX_DIR / "career_faiss.index"
-METADATA_FILE = INDEX_DIR / "career_metadata.npy"
+METADATA_FILE = INDEX_DIR / "career_metadata.json"
 
 
 class CareerVectorStore:
@@ -40,7 +41,7 @@ class CareerVectorStore:
     """
 
     def __init__(self) -> None:
-        self.index: faiss.IndexFlatIP | None = None
+        self.index: faiss.Index | None = None
         self.career_ids: list[str] = []
         self.career_metadata: list[dict[str, Any]] = []
         self.is_loaded: bool = False
@@ -60,9 +61,7 @@ class CareerVectorStore:
             career_metadata: List of career metadata dicts (title, category, etc.)
         """
         n_careers, dim = career_vectors.shape
-        assert dim == TOTAL_FEATURE_DIM, (
-            f"Expected {TOTAL_FEATURE_DIM}D vectors, got {dim}D"
-        )
+        assert dim == TOTAL_FEATURE_DIM, f"Expected {TOTAL_FEATURE_DIM}D vectors, got {dim}D"
 
         # L2 normalize for cosine similarity via inner product
         faiss.normalize_L2(career_vectors)
@@ -98,7 +97,7 @@ class CareerVectorStore:
         Returns:
             List of dicts with career_id, similarity_score, and metadata
         """
-        if not self.is_loaded or self.index is None:
+        if not self.is_loaded or self.index is None or self.size == 0 or top_k <= 0:
             logger.warning("FAISS index not loaded, returning empty results")
             return []
 
@@ -111,15 +110,19 @@ class CareerVectorStore:
         scores, indices = self.index.search(query, top_k)
 
         results = []
-        for rank, (score, idx) in enumerate(zip(scores[0], indices[0])):
+        for rank, (score, idx) in enumerate(zip(scores[0], indices[0], strict=True)):
             if idx < 0:  # FAISS returns -1 for empty slots
                 continue
-            results.append({
-                "rank": rank + 1,
-                "career_id": self.career_ids[idx],
-                "similarity_score": float(score),
-                "metadata": self.career_metadata[idx] if idx < len(self.career_metadata) else {},
-            })
+            results.append(
+                {
+                    "rank": rank + 1,
+                    "career_id": self.career_ids[idx],
+                    "similarity_score": float(score),
+                    "metadata": (
+                        self.career_metadata[idx] if idx < len(self.career_metadata) else {}
+                    ),
+                }
+            )
 
         return results
 
@@ -133,13 +136,9 @@ class CareerVectorStore:
         save_dir.mkdir(parents=True, exist_ok=True)
 
         faiss.write_index(self.index, str(save_dir / "career_faiss.index"))
-        np.save(
-            str(save_dir / "career_metadata.npy"),
-            {
-                "career_ids": self.career_ids,
-                "career_metadata": self.career_metadata,
-            },
-            allow_pickle=True,
+        (save_dir / "career_metadata.json").write_text(
+            json.dumps({"career_ids": self.career_ids, "career_metadata": self.career_metadata}),
+            encoding="utf-8",
         )
         logger.info("FAISS index saved", path=str(save_dir))
 
@@ -147,16 +146,29 @@ class CareerVectorStore:
         """Load a previously saved FAISS index from disk."""
         load_dir = index_dir or INDEX_DIR
         index_path = load_dir / "career_faiss.index"
-        meta_path = load_dir / "career_metadata.npy"
+        meta_path = load_dir / "career_metadata.json"
 
         if not index_path.exists() or not meta_path.exists():
             logger.warning("FAISS index files not found", path=str(load_dir))
             return False
 
-        self.index = faiss.read_index(str(index_path))
-        data = np.load(str(meta_path), allow_pickle=True).item()
-        self.career_ids = data["career_ids"]
-        self.career_metadata = data["career_metadata"]
+        index = faiss.read_index(str(index_path))
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+        ids, metadata = data["career_ids"], data["career_metadata"]
+        if (
+            index.d != TOTAL_FEATURE_DIM
+            or not isinstance(ids, list)
+            or not all(isinstance(cid, str) for cid in ids)
+            or len(set(ids)) != len(ids)
+            or not isinstance(metadata, list)
+            or not all(isinstance(item, dict) for item in metadata)
+            or index.ntotal != len(ids)
+            or len(ids) != len(metadata)
+        ):
+            raise ValueError("Stored index and metadata do not match")
+        self.index = index
+        self.career_ids = ids
+        self.career_metadata = metadata
         self.is_loaded = True
 
         logger.info(

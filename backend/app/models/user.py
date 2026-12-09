@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.models.profile import StudentProfile
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, func
-from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.constants import (
@@ -22,7 +25,7 @@ from app.core.constants import (
     PASSWORD_MAX_LENGTH,
     UserRole,
 )
-from app.models.base import Base, TimestampMixin, UUIDMixin
+from app.models.base import GUID, Base, TimestampMixin, UUIDMixin
 
 
 class User(UUIDMixin, TimestampMixin, Base):
@@ -75,7 +78,7 @@ class User(UUIDMixin, TimestampMixin, Base):
         cascade="all, delete-orphan",
         lazy="selectin",
     )
-    profile: Mapped["StudentProfile"] = relationship(
+    profile: Mapped[StudentProfile] = relationship(
         "StudentProfile",
         back_populates="user",
         cascade="all, delete-orphan",
@@ -104,7 +107,7 @@ class RefreshToken(UUIDMixin, Base):
     __tablename__ = "refresh_tokens"
 
     user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
+        GUID(),
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
@@ -137,9 +140,7 @@ class RefreshToken(UUIDMixin, Base):
     )
 
     # ── Table Configuration ────────────────────────────────────
-    __table_args__ = (
-        Index("ix_refresh_tokens_user_revoked", "user_id", "is_revoked"),
-    )
+    __table_args__ = (Index("ix_refresh_tokens_user_revoked", "user_id", "is_revoked"),)
 
     def __repr__(self) -> str:
         return f"<RefreshToken(id={self.id}, user_id={self.user_id}, revoked={self.is_revoked})>"

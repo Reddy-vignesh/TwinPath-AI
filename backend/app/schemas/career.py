@@ -5,6 +5,7 @@ Decision Twin AI — Career Schemas.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -26,10 +27,10 @@ class CareerCreate(BaseModel):
     job_outlook: str | None = Field(None, max_length=50)
     required_education: str | None = Field(None, max_length=100)
     typical_experience_years: int | None = Field(None, ge=0)
-    required_skills: dict | None = None
-    preferred_skills: dict | None = None
-    required_certifications: list | None = None
-    related_careers: list | None = None
+    required_skills: dict[str, Any] | None = None
+    preferred_skills: dict[str, Any] | None = None
+    required_certifications: list[Any] | None = None
+    related_careers: list[Any] | None = None
     work_environment: str | None = Field(None, max_length=100)
 
 
@@ -47,10 +48,10 @@ class CareerUpdate(BaseModel):
     job_outlook: str | None = None
     required_education: str | None = None
     typical_experience_years: int | None = None
-    required_skills: dict | None = None
-    preferred_skills: dict | None = None
-    required_certifications: list | None = None
-    related_careers: list | None = None
+    required_skills: dict[str, Any] | None = None
+    preferred_skills: dict[str, Any] | None = None
+    required_certifications: list[Any] | None = None
+    related_careers: list[Any] | None = None
     work_environment: str | None = None
     is_active: bool | None = None
 
@@ -70,10 +71,10 @@ class CareerRead(BaseModel):
     job_outlook: str | None = None
     required_education: str | None = None
     typical_experience_years: int | None = None
-    required_skills: dict | None = None
-    preferred_skills: dict | None = None
-    required_certifications: list | None = None
-    related_careers: list | None = None
+    required_skills: dict[str, Any] | None = None
+    preferred_skills: dict[str, Any] | None = None
+    required_certifications: list[Any] | None = None
+    related_careers: list[Any] | None = None
     work_environment: str | None = None
     is_active: bool = True
     created_at: datetime
@@ -96,8 +97,8 @@ class CareerSummaryRead(BaseModel):
     growth_rate_percent: float | None = None
     automation_risk_percent: float | None = None
     market_demand: str | None = None
-    required_skills: dict | None = None
-    preferred_skills: dict | None = None
+    required_skills: dict[str, Any] | None = None
+    preferred_skills: dict[str, Any] | None = None
     required_education: str | None = None
     typical_experience_years: int | None = None
 

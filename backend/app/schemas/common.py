@@ -9,7 +9,7 @@ Shared Pydantic schemas used across multiple endpoints:
 
 from __future__ import annotations
 
-from typing import Any, Generic, TypeVar
+from typing import Any, TypeVar
 
 from pydantic import BaseModel, Field
 
@@ -23,7 +23,7 @@ T = TypeVar("T")
 # ====================================================================
 
 
-class SuccessResponseSchema(BaseModel, Generic[T]):
+class SuccessResponseSchema[T](BaseModel):
     """Standard success response envelope."""
 
     success: bool = Field(default=True)
@@ -69,7 +69,7 @@ class PaginationParams(BaseModel):
         return (self.page - 1) * self.page_size
 
 
-class PaginatedResponseSchema(BaseModel, Generic[T]):
+class PaginatedResponseSchema[T](BaseModel):
     """Paginated list response."""
 
     success: bool = Field(default=True)
@@ -77,7 +77,7 @@ class PaginatedResponseSchema(BaseModel, Generic[T]):
     data: PaginatedDataSchema[T] = Field(description="Paginated data")
 
 
-class PaginatedDataSchema(BaseModel, Generic[T]):
+class PaginatedDataSchema[T](BaseModel):
     """Inner data wrapper for paginated responses."""
 
     items: list[T] = Field(description="Items on this page")

@@ -10,7 +10,10 @@ Strategy: Strict Allowlist (Option 1)
 - Educational institution TLD patterns (.edu, .edu.in, .ac.in, .ac.uk, etc.)
 - Anything else → blocked
 """
+
 from __future__ import annotations
+
+import socket
 
 import structlog
 
@@ -18,125 +21,114 @@ logger = structlog.get_logger(__name__)
 
 # ── Trusted Personal Email Domains ───────────────────────────────────────────
 # Only domains from globally recognised, permanent email providers are allowed.
-_ALLOWED_DOMAINS: frozenset[str] = frozenset({
-    # ── Google ─────────────────────────────────────────────────────────────
-    "gmail.com",
-    "googlemail.com",
-
-    # ── Microsoft ──────────────────────────────────────────────────────────
-    "outlook.com",
-    "outlook.in",
-    "outlook.co.uk",
-    "outlook.com.au",
-    "hotmail.com",
-    "hotmail.in",
-    "hotmail.co.uk",
-    "hotmail.fr",
-    "hotmail.de",
-    "live.com",
-    "live.in",
-    "live.co.uk",
-    "msn.com",
-
-    # ── Yahoo ──────────────────────────────────────────────────────────────
-    "yahoo.com",
-    "yahoo.in",
-    "yahoo.co.in",
-    "yahoo.co.uk",
-    "yahoo.co.au",
-    "yahoo.com.au",
-    "yahoo.ca",
-    "yahoo.fr",
-    "yahoo.de",
-    "yahoo.es",
-    "yahoo.it",
-    "ymail.com",
-
-    # ── Apple ──────────────────────────────────────────────────────────────
-    "icloud.com",
-    "me.com",
-    "mac.com",
-
-    # ── ProtonMail (Privacy-focused) ───────────────────────────────────────
-    "proton.me",
-    "protonmail.com",
-    "protonmail.ch",
-    "pm.me",
-
-    # ── Zoho ───────────────────────────────────────────────────────────────
-    "zoho.com",
-    "zoho.in",
-    "zohomail.com",
-
-    # ── Tutanota (Privacy-focused) ─────────────────────────────────────────
-    "tutanota.com",
-    "tutamail.com",
-    "tuta.io",
-    "keemail.me",
-
-    # ── AOL ────────────────────────────────────────────────────────────────
-    "aol.com",
-    "aol.in",
-    "aol.co.uk",
-
-    # ── GMX ────────────────────────────────────────────────────────────────
-    "gmx.com",
-    "gmx.net",
-    "gmx.de",
-    "gmx.at",
-    "gmx.ch",
-
-    # ── Mail.com ───────────────────────────────────────────────────────────
-    "mail.com",
-
-    # ── Yandex ─────────────────────────────────────────────────────────────
-    "yandex.com",
-    "yandex.ru",
-    "ya.ru",
-
-    # ── India-specific ─────────────────────────────────────────────────────
-    "rediffmail.com",
-    "rediff.com",
-    "sify.com",
-    "indiatimes.com",
-
-    # ── TwinPath Internal & Demo ───────────────────────────────────────────
-    "twinpath.ai",
-    "demo.twinpath.ai",
-    "guest.twinpath.ai",
-    "twinpath.com",
-
-    # ── Other well-known providers ─────────────────────────────────────────
-    "fastmail.com",
-    "fastmail.fm",
-    "hushmail.com",
-    "mailfence.com",
-    "skiff.com",
-})
+_ALLOWED_DOMAINS: frozenset[str] = frozenset(
+    {
+        # ── Google ─────────────────────────────────────────────────────────────
+        "gmail.com",
+        "googlemail.com",
+        # ── Microsoft ──────────────────────────────────────────────────────────
+        "outlook.com",
+        "outlook.in",
+        "outlook.co.uk",
+        "outlook.com.au",
+        "hotmail.com",
+        "hotmail.in",
+        "hotmail.co.uk",
+        "hotmail.fr",
+        "hotmail.de",
+        "live.com",
+        "live.in",
+        "live.co.uk",
+        "msn.com",
+        # ── Yahoo ──────────────────────────────────────────────────────────────
+        "yahoo.com",
+        "yahoo.in",
+        "yahoo.co.in",
+        "yahoo.co.uk",
+        "yahoo.co.au",
+        "yahoo.com.au",
+        "yahoo.ca",
+        "yahoo.fr",
+        "yahoo.de",
+        "yahoo.es",
+        "yahoo.it",
+        "ymail.com",
+        # ── Apple ──────────────────────────────────────────────────────────────
+        "icloud.com",
+        "me.com",
+        "mac.com",
+        # ── ProtonMail (Privacy-focused) ───────────────────────────────────────
+        "proton.me",
+        "protonmail.com",
+        "protonmail.ch",
+        "pm.me",
+        # ── Zoho ───────────────────────────────────────────────────────────────
+        "zoho.com",
+        "zoho.in",
+        "zohomail.com",
+        # ── Tutanota (Privacy-focused) ─────────────────────────────────────────
+        "tutanota.com",
+        "tutamail.com",
+        "tuta.io",
+        "keemail.me",
+        # ── AOL ────────────────────────────────────────────────────────────────
+        "aol.com",
+        "aol.in",
+        "aol.co.uk",
+        # ── GMX ────────────────────────────────────────────────────────────────
+        "gmx.com",
+        "gmx.net",
+        "gmx.de",
+        "gmx.at",
+        "gmx.ch",
+        # ── Mail.com ───────────────────────────────────────────────────────────
+        "mail.com",
+        # ── Yandex ─────────────────────────────────────────────────────────────
+        "yandex.com",
+        "yandex.ru",
+        "ya.ru",
+        # ── India-specific ─────────────────────────────────────────────────────
+        "rediffmail.com",
+        "rediff.com",
+        "sify.com",
+        "indiatimes.com",
+        # ── TwinPath Internal & Demo ───────────────────────────────────────────
+        "twinpath.ai",
+        "demo.twinpath.ai",
+        "guest.twinpath.ai",
+        "twinpath.com",
+        # ── Other well-known providers ─────────────────────────────────────────
+        "fastmail.com",
+        "fastmail.fm",
+        "hushmail.com",
+        "mailfence.com",
+        "skiff.com",
+    }
+)
 
 # ── Trusted Educational TLD Suffixes ─────────────────────────────────────────
 # Domains that END with any of these are automatically allowed.
 # This covers all universities and institutions worldwide.
 _ALLOWED_EDU_SUFFIXES: tuple[str, ...] = (
-    ".edu",        # USA universities
-    ".edu.in",     # Indian educational institutions
-    ".ac.in",      # Indian academic institutions
-    ".res.in",     # Indian research institutes
-    ".edu.au",     # Australian universities
-    ".ac.uk",      # UK universities
-    ".edu.sg",     # Singapore universities
-    ".edu.pk",     # Pakistani universities
-    ".edu.bd",     # Bangladeshi universities
-    ".edu.np",     # Nepalese universities
-    ".ac.nz",      # New Zealand universities
-    ".edu.my",     # Malaysian universities
-    ".edu.hk",     # Hong Kong universities
-    ".edu.cn",     # Chinese universities
-    ".edu.br",     # Brazilian universities
-    ".edu.za",     # South African universities
-    ".ac.za",      # South African academic
-    ".edu.eg",     # Egyptian universities
-    ".edu.ng",     # Nigerian universities
+    ".edu",  # USA universities
+    ".edu.in",  # Indian educational institutions
+    ".ac.in",  # Indian academic institutions
+    ".res.in",  # Indian research institutes
+    ".edu.au",  # Australian universities
+    ".ac.uk",  # UK universities
+    ".edu.sg",  # Singapore universities
+    ".edu.pk",  # Pakistani universities
+    ".edu.bd",  # Bangladeshi universities
+    ".edu.np",  # Nepalese universities
+    ".ac.nz",  # New Zealand universities
+    ".edu.my",  # Malaysian universities
+    ".edu.hk",  # Hong Kong universities
+    ".edu.cn",  # Chinese universities
+    ".edu.br",  # Brazilian universities
+    ".edu.za",  # South African universities
+    ".ac.za",  # South African academic
+    ".edu.eg",  # Egyptian universities
+    ".edu.ng",  # Nigerian universities
 )
 
 
@@ -151,8 +143,6 @@ def load_blocklist() -> None:
         educational_suffixes=len(_ALLOWED_EDU_SUFFIXES),
     )
 
-
-import socket
 
 def has_valid_domain_dns(domain: str) -> bool:
     """
@@ -199,9 +189,8 @@ def is_disposable_email(email: str) -> bool:
             # Verify DNS exists for the university domain
             if has_valid_domain_dns(domain):
                 return False  # Allowed (verified educational institution)
-            else:
-                logger.info("Blocked unresolvable educational domain", domain=domain)
-                return True
+            logger.info("Blocked unresolvable educational domain", domain=domain)
+            return True
 
     # Not in any allowed list → block
     logger.info("Blocked non-allowlisted email domain", domain=domain)

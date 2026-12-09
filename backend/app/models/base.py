@@ -14,20 +14,21 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any, ClassVar
 
-from sqlalchemy import DateTime, JSON, String, func
+from sqlalchemy import JSON, DateTime, String, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
-from sqlalchemy.types import CHAR, TypeDecorator
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
-    MappedAsDataclass,
     mapped_column,
 )
+from sqlalchemy.types import CHAR, TypeDecorator
 
 
-class GUID(TypeDecorator):
+class GUID(TypeDecorator[uuid.UUID]):
     """Platform-independent GUID type. Uses PostgreSQL's UUID type, otherwise uses CHAR(36)."""
+
     impl = CHAR
     cache_ok = True
 
@@ -40,7 +41,7 @@ class GUID(TypeDecorator):
         if value is None:
             return value
         if dialect.name == "postgresql":
-            return str(value)
+            return uuid.UUID(str(value))
         if isinstance(value, uuid.UUID):
             return str(value)
         return str(uuid.UUID(str(value)))
@@ -67,7 +68,7 @@ class Base(DeclarativeBase):
     - Type annotation support for mapped columns
     """
 
-    pass
+    type_annotation_map: ClassVar = {uuid.UUID: GUID()}
 
 
 class UUIDMixin:

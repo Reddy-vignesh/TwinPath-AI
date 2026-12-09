@@ -242,6 +242,7 @@ export default function Profile() {
 
   // Resume Ingestion States
   const [uploadingResume, setUploadingResume] = useState(false);
+  const [resumeSkills, setResumeSkills] = useState<Array<{skill_id: string; name: string; level: string}>>([]);
   const [resumeSuccessBanner, setResumeSuccessBanner] = useState<string | null>(null);
   const [resumeError, setResumeError] = useState('');
 
@@ -253,39 +254,8 @@ export default function Profile() {
     setIsExporting(true);
     setExportMessage('');
     try {
-      let exportData = null;
-      try {
-        const response = await apiClient.get('/profiles/export-data');
-        exportData = response.data.data || response.data;
-      } catch {
-        // High-fidelity fallback export using current in-memory Twin state
-        exportData = {
-          export_metadata: {
-            platform: "TwinPath AI",
-            exported_at: new Date().toISOString(),
-            user_id: user?.id || "local-user",
-            version: "1.0-GDPR",
-          },
-          user_account: {
-            email: user?.email || "",
-            first_name: firstName || user?.firstName || "",
-            last_name: lastName || user?.lastName || "",
-            role: "student",
-          },
-          student_profile: {
-            ...form,
-            coding_profiles: codingProfiles,
-            twin_completeness_score: profile?.twin_completeness_score || 0,
-          },
-          calibrated_skills: skills.map(s => ({
-            skill_id: s.skill?.id || s.id,
-            skill_name: s.skill?.name || "Skill",
-            proficiency_level: s.proficiency_level,
-            verified: s.is_primary,
-            source: s.source,
-          })),
-        };
-      }
+      const response = await apiClient.get('/profiles/export-data');
+      const exportData = response.data.data;
 
       const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(exportData, null, 2));
       const downloadAnchor = document.createElement('a');
@@ -327,6 +297,7 @@ export default function Profile() {
         }
       }
 
+      setCodingProfiles(profile.coding_profiles ?? []);
       setForm({
         bio: profile.bio ?? '',
         location: profile.location ?? '',
@@ -334,7 +305,7 @@ export default function Profile() {
         linkedin_url: profile.linkedin_url ?? '',
         github_url: profile.github_url ?? '',
         portfolio_url: profile.portfolio_url ?? '',
-        education_level: initialLevel,
+        education_level: profile.education_level ?? initialLevel,
         highest_degree: profile.highest_degree ?? (DEGREE_OPTIONS_BY_LEVEL[initialLevel]?.[0] || 'B.Tech'),
         current_major: profile.current_major ?? '',
         current_university: profile.current_university ?? '',
@@ -343,9 +314,9 @@ export default function Profile() {
         career_goal_primary: profile.career_goal_primary ?? '',
         career_goal_secondary: profile.career_goal_secondary ?? '',
         preferred_industry: profile.preferred_industry ?? '',
-        company_type: 'Product Company',
+        company_type: profile.company_type ?? '',
         preferred_work_style: profile.preferred_work_style ?? 'Hybrid',
-        preferred_location: profile.location ?? '',
+        preferred_location: profile.preferred_job_location ?? '',
         willing_to_relocate: profile.willing_to_relocate ?? false,
       });
     }
@@ -389,16 +360,6 @@ export default function Profile() {
     setSaveError('');
     setSaveSuccess(false);
 
-    // URL Validations
-    if (!form.github_url.trim()) {
-      setSaveError('GitHub Profile URL is required to verify code artifacts.');
-      return;
-    }
-    if (!form.linkedin_url.trim()) {
-      setSaveError('LinkedIn Profile URL is required to verify career history.');
-      return;
-    }
-
     try {
       // 1. Update user name via /auth/me
       if (firstName.trim() || lastName.trim()) {
@@ -412,7 +373,11 @@ export default function Profile() {
       // 2. Prepare Profile Payload
       const payload: any = {
         bio: form.bio,
-        location: form.location || form.preferred_location,
+        location: form.location,
+        preferred_job_location: form.preferred_location,
+        company_type: form.company_type,
+        education_level: form.education_level,
+        coding_profiles: codingProfiles.filter(p => p.url.trim()),
         phone: form.phone,
         linkedin_url: form.linkedin_url,
         github_url: form.github_url,
@@ -477,10 +442,12 @@ export default function Profile() {
 
       // Post skill directly to endpoint with name and category fallback
       await apiClient.post('/skills', {
+        skill_id: selectedSkill?.id,
         skill_name: skillName,
         category: skillCat,
         proficiency_level: mapProficiencyToNumber(proficiencyLevel),
-        source: sourceStr,
+        source: sourceStr.slice(0, 50),
+        application_contexts: selectedContexts,
       });
 
       await fetchSkills();
@@ -502,6 +469,11 @@ export default function Profile() {
       return;
     }
 
+    if (file.size > 10 * 1024 * 1024) {
+      setResumeError('Maximum PDF size is 10 MB.');
+      return;
+    }
+    setResumeSkills([]);
     setUploadingResume(true);
     setResumeError('');
     setResumeSuccessBanner(null);
@@ -518,41 +490,29 @@ export default function Profile() {
       const matchedSkills = res.data?.data?.matched_skills || [];
 
       // 1. Pre-fill First & Last Name if detected
-      if (extracted.first_name) setFirstName(extracted.first_name);
-      if (extracted.last_name) setLastName(extracted.last_name);
+      if (extracted.first_name && !firstName) setFirstName(extracted.first_name);
+      if (extracted.last_name && !lastName) setLastName(extracted.last_name);
 
       // 2. Pre-fill Form Fields
       setForm(prev => ({
         ...prev,
-        phone: extracted.phone || prev.phone,
-        github_url: extracted.github_url || prev.github_url,
-        linkedin_url: extracted.linkedin_url || prev.linkedin_url,
-        portfolio_url: extracted.portfolio_url || prev.portfolio_url,
-        education_level: extracted.education_level || prev.education_level,
-        highest_degree: extracted.highest_degree || prev.highest_degree,
-        current_major: extracted.current_major || prev.current_major,
-        current_cgpa: extracted.current_cgpa ? extracted.current_cgpa.toString() : prev.current_cgpa,
-        graduation_year: extracted.graduation_year ? extracted.graduation_year.toString() : prev.graduation_year,
+        phone: prev.phone || extracted.phone || "",
+        github_url: prev.github_url || extracted.github_url || "",
+        linkedin_url: prev.linkedin_url || extracted.linkedin_url || "",
+        portfolio_url: prev.portfolio_url || extracted.portfolio_url || "",
+        education_level: prev.education_level || extracted.education_level || "",
+        highest_degree: prev.highest_degree || extracted.highest_degree || "",
+        current_major: prev.current_major || extracted.current_major || "",
+        current_cgpa: prev.current_cgpa || extracted.current_cgpa?.toString() || "",
+        graduation_year: prev.graduation_year || extracted.graduation_year?.toString() || "",
       }));
 
-      // 3. Populate Matched Skills into User Profile
-      if (matchedSkills.length > 0) {
-        for (const sk of matchedSkills) {
-          try {
-            await apiClient.post('/skills', {
-              skill_id: sk.skill_id,
-              proficiency_level: sk.proficiency_level || 8,
-              source: sk.source || 'Personal Projects, Academic',
-            });
-          } catch {
-            // Ignore duplicate skill errors
-          }
-        }
-        await fetchSkills();
-      }
+      setResumeSkills(matchedSkills.filter((sk: {skill_id: string}) =>
+        !skills.some(existing => existing.skill?.id === sk.skill_id)
+      ).map((sk: {skill_id: string; name: string}) => ({...sk, level: ''})));
 
       setResumeSuccessBanner(
-        `✨ Resume Parsed! Found ${matchedSkills.length} skills and pre-filled your profile fields. Please verify, add or adjust any details below, and click 'Save Evidence & Calibrate Twin'.`
+        `Resume parsed. Empty fields were filled with suggestions; existing values were preserved. No skills were saved. Review each suggestion below and choose your proficiency before adding it.`
       );
     } catch (err: any) {
       setResumeError(err.response?.data?.detail || err.response?.data?.message || 'Failed to parse resume PDF.');
@@ -673,6 +633,29 @@ export default function Profile() {
         uploading={uploadingResume}
       />
 
+      {resumeSkills.length > 0 && <section className="card" style={{ padding: '1rem' }}>
+        <h3>Review resume skill mentions</h3>
+        <p>A mention does not establish proficiency. Choose your level, then add or dismiss each suggestion.</p>
+        {resumeSkills.map(sk => <div key={sk.skill_id} style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.75rem' }}>
+          <span>{sk.name}</span>
+          <select aria-label={`Proficiency for ${sk.name}`} value={sk.level} onChange={e => setResumeSkills(items => items.map(item => item.skill_id === sk.skill_id ? {...item, level: e.target.value} : item))}>
+            <option value="">Choose proficiency</option>
+            <option value="3">Beginner</option><option value="6">Intermediate</option>
+            <option value="8">Advanced</option><option value="10">Expert</option>
+          </select>
+          <button disabled={!sk.level || addingSkill} onClick={async () => {
+            setAddingSkill(true); setResumeError('');
+            try {
+              await apiClient.post('/skills', {skill_id: sk.skill_id, proficiency_level: Number(sk.level), source: 'Resume mention; self-assessed'});
+              setResumeSkills(items => items.filter(item => item.skill_id !== sk.skill_id));
+              await fetchSkills();
+            } catch { setResumeError(`Could not add ${sk.name}. It may already exist; refresh and retry.`); }
+            finally { setAddingSkill(false); }
+          }}>Add skill</button>
+          <button onClick={() => setResumeSkills(items => items.filter(item => item.skill_id !== sk.skill_id))}>Dismiss</button>
+        </div>)}
+      </section>}
+
       {resumeError && (
         <div style={{
           background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)',
@@ -685,7 +668,7 @@ export default function Profile() {
 
       {/* SECTION 1: PROFESSIONAL IDENTITY */}
       <Section title="1. Professional Identity" icon={<User size={18} color="var(--accent-primary)" />} badge="Required Links">
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+        <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
 
           {/* First Name */}
           <div>
@@ -769,7 +752,7 @@ export default function Profile() {
             </h4>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+          <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
             {/* GitHub URL (Required) */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
@@ -819,7 +802,7 @@ export default function Profile() {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             {/* Portfolio Website (Optional) */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
@@ -919,7 +902,7 @@ export default function Profile() {
 
       {/* SECTION 2: ACADEMIC PROFILE (DEPENDENT DROPDOWNS) */}
       <Section title="2. Academic Profile" icon={<GraduationCap size={18} color="var(--accent-primary)" />} badge="Dependent Taxonomy">
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+        <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
 
           {/* Step 1: Highest Education Level */}
           <div>
@@ -958,7 +941,7 @@ export default function Profile() {
         </div>
 
         {/* Step 3: Branch, Institution, CGPA, Grad Year */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+        <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
 
           <div>
             <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
@@ -1022,7 +1005,7 @@ export default function Profile() {
 
       {/* SECTION 3: CAREER INTENT */}
       <Section title="3. Career Intent" icon={<Target size={18} color="var(--accent-primary)" />} badge="Trajectory Vectoring">
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+        <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
 
           <div>
             <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
@@ -1113,15 +1096,15 @@ export default function Profile() {
       </Section>
 
       {/* SECTION 4: SKILL INTELLIGENCE */}
-      <Section title="4. Skill Intelligence" icon={<Wrench size={18} color="var(--accent-primary)" />} badge={`${skills.length} Verified`}>
+      <Section title="4. Skill Intelligence" icon={<Wrench size={18} color="var(--accent-primary)" />} badge={`${skills.length} Self-reported`}>
 
         {/* Add Skill Builder */}
         <div style={{ background: 'var(--bg-elevated)', padding: '1.25rem', borderRadius: 'var(--radius-md)', border: 'var(--micro-border)', marginBottom: '1.25rem' }}>
           <h4 style={{ margin: '0 0 0.85rem 0', fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-            Add Skill with Verified Application Evidence
+            Add a skill and its application context
           </h4>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+          <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
 
             {/* Search Dropdown with Full Catalog Autocomplete & Typo Protection */}
             <div ref={skillAutocompleteRef} style={{ position: 'relative' }}>
@@ -1334,7 +1317,7 @@ export default function Profile() {
             No skills added yet. Upload your resume or search the catalog above to populate skill vectors.
           </p>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '0.75rem' }}>
+          <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '0.75rem' }}>
             {skills.map(us => (
               <div
                 key={us.id}

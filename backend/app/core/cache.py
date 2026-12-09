@@ -8,9 +8,9 @@ recommendation rankings, and vector similarity calculations.
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, UTC
-from functools import wraps
-from typing import Any, Callable, TypeVar
+from datetime import UTC, datetime
+from typing import Any, TypeVar
+
 import structlog
 
 logger = structlog.get_logger(__name__)

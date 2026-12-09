@@ -1,10 +1,6 @@
 import { useState } from 'react';
-import { apiClient } from '../api/client';
-import { 
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
-} from 'recharts';
 import { useTwinStore } from '../stores/twinStore';
-import { Sliders, RefreshCw, TrendingUp, Zap } from 'lucide-react';
+import { Sliders, RefreshCw, Zap } from 'lucide-react';
 
 type ProficiencyTier = 'Beginner' | 'Intermediate' | 'Advanced' | 'Expert';
 
@@ -20,8 +16,6 @@ export default function Simulator() {
   
   const [targetSkill, setTargetSkill] = useState('');
   const [proficiency, setProficiency] = useState<ProficiencyTier>('Advanced');
-  const [salaryData, setSalaryData] = useState<any[]>([]);
-  const [isSalaryLoading, setIsSalaryLoading] = useState(false);
   const [hasRun, setHasRun] = useState(false);
   const [error, setError] = useState('');
 
@@ -30,7 +24,6 @@ export default function Simulator() {
   const handleSimulate = async () => {
     setError('');
     setHasRun(false);
-    setSalaryData([]);
 
     const result = await runSimulation([
       { type: 'upgrade_skill', params: { name: targetSkill, proficiency_level: activeLevel } }
@@ -43,36 +36,9 @@ export default function Simulator() {
       return;
     }
 
-    setIsSalaryLoading(true);
-    try {
-      const topCareers = result.simulated?.top_careers ?? [];
-      const careerIds = topCareers
-        .slice(0, 3)
-        .map((c: any) => c.career_id || c.career?.id)
-        .filter(Boolean);
-
-      const res = await apiClient.post('/salary-predictions', careerIds.length > 0 ? { career_ids: careerIds } : {});
-      const predictions = res.data.data?.predictions ?? [];
-      const topPred = predictions[0];
-
-      if (topPred) {
-        const curve = [0, 1, 2, 3, 4, 5].map(year => ({
-          year: year === 0 ? 'Now' : `Yr ${year}`,
-          Optimistic:   Math.round(topPred.predicted_salary_high * (1 + year * 0.045)),
-          Expected:     Math.round(topPred.predicted_salary_mid  * (1 + year * 0.035)),
-          Conservative: Math.round(topPred.predicted_salary_low  * (1 + year * 0.025)),
-        }));
-        setSalaryData(curve);
-      }
-    } catch (err) {
-      console.error('Salary prediction failed:', err);
-    } finally {
-      setIsSalaryLoading(false);
-    }
   };
 
-  const topSimCareer = simulatedRecommendations?.[0] as any;
-  const topSimTitle = topSimCareer?.title || topSimCareer?.career?.title || '';
+  const topSimTitle = simulatedRecommendations?.[0]?.career?.title ?? "";
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
@@ -83,11 +49,11 @@ export default function Simulator() {
           What-If Simulation Sandbox
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', margin: 0 }}>
-          Model speculative skill mutations and forecast career trajectory shifts, skill gap reductions, and Indian market compensation curves.
+          Explore how hypothetical skill changes affect career rankings and skill gaps.
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '340px 1fr', gap: '1.5rem' }}>
+      <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '340px 1fr', gap: '1.5rem' }}>
         
         {/* Controls Sidebar */}
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', padding: '1.5rem' }}>
@@ -117,7 +83,7 @@ export default function Simulator() {
               Target Proficiency Tier
             </label>
             
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+            <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
               {PROFICIENCY_OPTIONS.map((opt) => {
                 const isSelected = proficiency === opt.label;
                 return (
@@ -156,7 +122,7 @@ export default function Simulator() {
           <button 
             className="btn btn-primary" 
             onClick={handleSimulate}
-            disabled={isLoadingSim || isSalaryLoading || !targetSkill.trim()}
+            disabled={isLoadingSim || !targetSkill.trim()}
             style={{ marginTop: 'auto', padding: '0.65rem 1rem', fontSize: '0.8125rem', gap: '0.5rem' }}
           >
             {isLoadingSim ? <RefreshCw className="animate-spin" size={14} /> : <Zap size={14} />}
@@ -173,7 +139,7 @@ export default function Simulator() {
           
           {/* Executive Impact Metrics (shown after simulation) */}
           {hasRun && simulationImpact && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem' }}>
+            <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem' }}>
               <div className="card" style={{ padding: '1rem', borderLeft: '3px solid var(--success)' }}>
                 <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.25rem' }}>
                   NEW PATHS UNLOCKED
@@ -222,72 +188,10 @@ export default function Simulator() {
             </div>
           )}
 
-          {/* Salary Projection Chart */}
-          {(hasRun || isSalaryLoading || salaryData.length > 0) && (
-            <div className="card" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', minHeight: '380px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <TrendingUp size={16} color="var(--success)" />
-                  <span style={{ fontWeight: 700, fontSize: '0.9375rem', color: 'var(--text-primary)' }}>
-                    5-Year Projected Indian Market Wage Growth (CTC)
-                  </span>
-                  {topSimTitle && (
-                    <span style={{ fontSize: '0.75rem', color: 'var(--accent-purple)', background: 'rgba(99, 102, 241, 0.1)', padding: '0.15rem 0.5rem', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(99, 102, 241, 0.25)' }}>
-                      {topSimTitle}
-                    </span>
-                  )}
-                </div>
-
-                <span style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  Monte Carlo Calibration
-                </span>
-              </div>
-
-              {isSalaryLoading ? (
-                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', gap: '0.75rem' }}>
-                  <RefreshCw className="animate-spin" size={18} color="var(--accent-primary)" />
-                  <span style={{ fontSize: '0.875rem' }}>Recalculating wage regression curves...</span>
-                </div>
-              ) : salaryData.length > 0 ? (
-                <div style={{ flex: 1, width: '100%', minHeight: '280px' }}>
-                  <ResponsiveContainer width="100%" height={280}>
-                    <AreaChart data={salaryData} margin={{ top: 10, right: 20, left: 10, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="colorExpected" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#2563EB" stopOpacity={0.25} />
-                          <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
-                        </linearGradient>
-                        <linearGradient id="colorOptimistic" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#10B981" stopOpacity={0.15} />
-                          <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <XAxis dataKey="year" stroke="var(--text-muted)" fontSize={12} />
-                      <YAxis 
-                        stroke="var(--text-muted)" 
-                        fontSize={12}
-                        tickFormatter={val => `₹${(val / 10000).toFixed(1)}L`} 
-                      />
-                      <CartesianGrid strokeDasharray="2 2" stroke="rgba(255,255,255,0.06)" />
-                      <Tooltip 
-                        contentStyle={{ backgroundColor: 'var(--bg-elevated)', border: 'var(--micro-border)', borderRadius: '6px', fontSize: '12px' }}
-                        itemStyle={{ color: 'var(--text-primary)' }}
-                        formatter={(value: any) => `₹${(Number(value) / 10000).toFixed(1)} LPA`}
-                      />
-                      <Legend wrapperStyle={{ fontSize: '12px' }} />
-                      <Area type="monotone" dataKey="Optimistic" stroke="var(--success)" strokeDasharray="4 4" fillOpacity={1} fill="url(#colorOptimistic)" />
-                      <Area type="monotone" dataKey="Expected" stroke="var(--accent-primary)" strokeWidth={2.5} fillOpacity={1} fill="url(#colorExpected)" />
-                      <Area type="monotone" dataKey="Conservative" stroke="var(--text-muted)" strokeDasharray="2 2" fill="none" />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              ) : (
-                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '0.875rem' }}>
-                  Wage regression projections will appear following simulation.
-                </div>
-              )}
-            </div>
-          )}
+          {hasRun && <div className="card" style={{ padding: '1.5rem' }}>
+            <p>Skill simulations compare career fit. Salary effects of these hypothetical changes are not estimated.</p>
+            <a href="/salary">View salary estimates for your saved profile</a>
+          </div>}
         </div>
       </div>
     </div>

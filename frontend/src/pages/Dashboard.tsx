@@ -5,8 +5,7 @@ import { useTwinStore } from '../stores/twinStore';
 import { 
   ArrowRight, 
   Target, 
-  Code, 
-  Briefcase, 
+    Briefcase, 
   TrendingUp, 
   Download, 
   Layers, 
@@ -21,8 +20,8 @@ import {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { profile, skills, fetchProfile, fetchSkills } = useProfileStore();
-  const { recommendations, fetchRecommendations } = useTwinStore();
+  const { profile, skills, fetchProfile, fetchSkills, error: profileError } = useProfileStore();
+  const { recommendations, fetchRecommendations, recsError } = useTwinStore();
 
   useEffect(() => {
     fetchProfile();
@@ -37,23 +36,18 @@ export default function Dashboard() {
   const hasProfileData = totalSkills > 0 || completeness > 0.1 || Boolean(profile?.github_url || profile?.current_major);
 
   const topMatch = hasProfileData && recommendations.length > 0 ? recommendations[0] : null;
-  const matchScore = topMatch ? Math.round((topMatch.similarity_score || 0) * 100) : 0;
-
-  // Technical, Leadership, Domain vector scores based on real skills or 0
-  const technicalScore = totalSkills > 0 ? Math.min(95, Math.max(30, totalSkills * 9)) : 0;
-  const leadershipScore = completeness > 0.4 ? Math.min(90, Math.round(completeness * 85)) : 0;
-  const domainScore = Boolean(profile?.current_major) ? Math.min(90, Math.max(35, Math.round(completeness * 80))) : 0;
+  const matchScore = topMatch ? Math.round((topMatch.ranking_score ?? 0) * 100) : 0;
 
   const handleExportReport = () => {
     const reportData = {
       user: profile?.user_id || 'User',
       timestamp: new Date().toISOString(),
-      twin_fidelity: `${Math.round(completeness * 100)}%`,
-      verified_skills_count: totalSkills,
-      verified_projects_count: totalProjects,
+      profile_completeness: `${Math.round(completeness * 100)}%`,
+      self_reported_skills_count: totalSkills,
+      projects_count: totalProjects,
       top_career_match: topMatch?.career?.title || 'Profile Incomplete - Awaiting Evidence',
-      match_similarity: `${matchScore}%`,
-      baseline_salary: topMatch?.career?.median_salary_usd ? `₹${(topMatch.career.median_salary_usd / 10000).toFixed(1)} LPA` : 'Pending Calibration'
+      heuristic_ranking_score: `${matchScore}/100`,
+      baseline_salary: topMatch?.career?.median_salary_usd ? `USD ${topMatch.career.median_salary_usd.toLocaleString()}/year` : 'Unavailable'
     };
 
     const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: 'application/json' });
@@ -67,6 +61,7 @@ export default function Dashboard() {
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+      {(profileError || recsError) && <p role="alert">{profileError || recsError}</p>}
       
       {/* Executive Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: 'var(--micro-border)', paddingBottom: '1.25rem' }}>
@@ -142,7 +137,7 @@ export default function Dashboard() {
       )}
 
       {/* 4-Column KPI Grid (High Data Density) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem' }}>
+      <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem' }}>
         
         {/* KPI 1: Twin Fidelity */}
         <div className="card" style={{ padding: '1.15rem', position: 'relative', overflow: 'hidden' }}>
@@ -187,7 +182,7 @@ export default function Dashboard() {
         <div className="card" style={{ padding: '1.15rem', position: 'relative', overflow: 'hidden' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
             <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              VERIFIED SKILLS
+              SELF-REPORTED SKILLS
             </span>
             <CheckCircle2 size={14} color="var(--text-muted)" />
           </div>
@@ -249,19 +244,19 @@ export default function Dashboard() {
         <div className="card" style={{ padding: '1.15rem', position: 'relative', overflow: 'hidden' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
             <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              TOP MATCH INDEX
+              TOP RANKING SCORE
             </span>
             <Target size={14} color="var(--text-muted)" />
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', marginBottom: '0.75rem' }}>
             <span style={{ fontSize: '1.75rem', fontWeight: 700, color: matchScore > 0 ? 'var(--success)' : 'var(--text-muted)', letterSpacing: '-0.025em' }}>
-              {matchScore > 0 ? `${matchScore}%` : '--'}
+              {matchScore > 0 ? `${matchScore}/100` : '--'}
             </span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.85rem' }}>
             <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: matchScore > 0 ? 'var(--success)' : '#6B7280', display: 'inline-block' }} />
-            <span>{matchScore > 0 ? 'Cosine Alignment' : 'Awaiting Evidence'}</span>
+            <span>{matchScore > 0 ? 'Uncalibrated ranking' : 'Awaiting Evidence'}</span>
           </div>
 
           {/* Target Watermark */}
@@ -273,7 +268,7 @@ export default function Dashboard() {
       </div>
 
       {/* Split Section: Trajectory Spotlight & Diagnostics */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.75fr 1fr', gap: '1.25rem' }}>
+      <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1.75fr 1fr', gap: '1.25rem' }}>
         
         {/* Left: Primary Career Trajectory Spotlight */}
         <div className="card" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -295,7 +290,7 @@ export default function Dashboard() {
                   letterSpacing: '0.04em'
                 }}>
                   <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: matchScore > 0 ? 'var(--success)' : 'var(--warning)' }} />
-                  {matchScore > 0 ? 'HIGHLY ALIGNED' : 'CALIBRATION REQUIRED'}
+                  {matchScore > 0 ? 'RECOMMENDATION AVAILABLE' : 'AWAITING EVIDENCE'}
                 </span>
                 <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-muted)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
                   TARGET ROLE
@@ -313,17 +308,17 @@ export default function Dashboard() {
                 borderRadius: 'var(--radius-md)' 
               }}>
                 <span style={{ fontSize: '0.625rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  MATCH CONFIDENCE
+                  HEURISTIC SCORE
                 </span>
                 <span style={{ fontSize: '1.15rem', fontWeight: 700, color: matchScore > 0 ? 'var(--text-primary)' : 'var(--text-muted)', lineHeight: 1.2 }}>
-                  {matchScore > 0 ? `${matchScore}%` : '0%'}
+                  {matchScore > 0 ? `${matchScore}/100` : '--'}
                 </span>
               </div>
             </div>
 
             {/* Role Title & Description */}
             <h2 style={{ fontSize: '1.45rem', fontWeight: 700, margin: '0 0 0.5rem 0', color: 'var(--text-primary)', letterSpacing: '-0.025em' }}>
-              {topMatch?.career?.title || (hasProfileData ? 'General Technology Specialist' : 'Digital Twin Awaiting Evidence')}
+              {topMatch?.career?.title || (hasProfileData ? 'No recommendation available' : 'Digital Twin Awaiting Evidence')}
             </h2>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', lineHeight: 1.6, margin: '0 0 1.5rem 0' }}>
               {topMatch?.career?.description || (
@@ -334,52 +329,13 @@ export default function Dashboard() {
             </p>
 
             {/* 2-Column Vector Alignment & Next Actions */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: '1.5rem', borderTop: 'var(--micro-border)', paddingTop: '1.25rem' }}>
+            <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: '1.5rem', borderTop: 'var(--micro-border)', paddingTop: '1.25rem' }}>
               
-              {/* Left Column: Multi-Tier Vector Breakdown */}
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78125rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    <Code size={13} color="var(--text-secondary)" />
-                    <span>Vector Alignment</span>
-                  </div>
-                  <span style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', background: 'var(--bg-elevated)', padding: '0.15rem 0.45rem', borderRadius: 'var(--radius-sm)', border: 'var(--micro-border)' }}>
-                    {hasProfileData ? 'Calculated' : 'Uncalibrated'}
-                  </span>
-                </div>
-
-                {/* Progress Bar 1: Technical Skills */}
-                <div style={{ marginBottom: '0.75rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
-                    <span>TECHNICAL SKILLS EMBEDDING</span>
-                    <span style={{ color: 'var(--text-primary)' }}>{technicalScore}%</span>
-                  </div>
-                  <div style={{ width: '100%', height: '5px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: 'var(--radius-full)', overflow: 'hidden' }}>
-                    <div style={{ width: `${technicalScore}%`, height: '100%', background: 'var(--accent-purple)', borderRadius: 'var(--radius-full)' }} />
-                  </div>
-                </div>
-
-                {/* Progress Bar 2: Leadership Matrix */}
-                <div style={{ marginBottom: '0.75rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
-                    <span>LEADERSHIP MATRIX</span>
-                    <span style={{ color: 'var(--text-primary)' }}>{leadershipScore}%</span>
-                  </div>
-                  <div style={{ width: '100%', height: '5px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: 'var(--radius-full)', overflow: 'hidden' }}>
-                    <div style={{ width: `${leadershipScore}%`, height: '100%', background: 'var(--success)', borderRadius: 'var(--radius-full)' }} />
-                  </div>
-                </div>
-
-                {/* Progress Bar 3: Domain Expertise */}
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
-                    <span>DOMAIN EXPERTISE</span>
-                    <span style={{ color: 'var(--text-primary)' }}>{domainScore}%</span>
-                  </div>
-                  <div style={{ width: '100%', height: '5px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: 'var(--radius-full)', overflow: 'hidden' }}>
-                    <div style={{ width: `${domainScore}%`, height: '100%', background: '#F59E0B', borderRadius: 'var(--radius-full)' }} />
-                  </div>
-                </div>
+                <h3>Profile evidence</h3>
+                <p>{totalSkills} self-reported skills · {totalProjects} projects</p>
+                <p>{Math.round(completeness * 100)}% profile completeness</p>
+                <p>Leadership and domain expertise have not been assessed.</p>
               </div>
 
               {/* Right Column: Actions & Algorithmic Nudge */}
@@ -515,11 +471,11 @@ export default function Dashboard() {
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                 <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: hasProfileData ? 'var(--success)' : 'var(--warning)' }} />
                 <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  {hasProfileData ? 'Calibrated Active' : 'Awaiting Profile Data'}
+                  {hasProfileData ? 'Illustrative Estimates' : 'Awaiting Profile Data'}
                 </span>
               </div>
               <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                {hasProfileData ? 'Baseline: Calibrated against Indian CTC models' : 'Requires verified skills to predict CTC'}
+                {hasProfileData ? 'Annual USD catalog estimates; uncalibrated' : 'Add profile evidence to personalize estimates'}
               </div>
             </div>
           </div>

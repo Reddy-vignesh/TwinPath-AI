@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field
 
 from app.core.constants import UserRole
 
-
 # ── User Management ───────────────────────────────────────────────
 
 

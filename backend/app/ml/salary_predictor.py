@@ -15,9 +15,8 @@ so predictions are fully explainable.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
-import numpy as np
 import structlog
 
 logger = structlog.get_logger(__name__)
@@ -32,7 +31,7 @@ class SalaryPredictor:
     """
 
     # Factor weights (sum to 1.0)
-    WEIGHTS = {
+    WEIGHTS: ClassVar = {
         "skill_match": 0.30,
         "education": 0.20,
         "experience": 0.20,
@@ -41,7 +40,7 @@ class SalaryPredictor:
         "market_adjustment": 0.10,
     }
 
-    DEGREE_MULTIPLIERS = {
+    DEGREE_MULTIPLIERS: ClassVar = {
         "high school": 0.70,
         "diploma": 0.75,
         "associate": 0.80,
@@ -60,7 +59,7 @@ class SalaryPredictor:
         "doctorate": 1.30,
     }
 
-    DEMAND_MULTIPLIERS = {
+    DEMAND_MULTIPLIERS: ClassVar = {
         "high": 1.10,
         "medium": 1.00,
         "low": 0.90,
@@ -77,131 +76,116 @@ class SalaryPredictor:
 
         Returns predicted range, confidence, and factor breakdown.
         """
-        median = career.get("median_salary_usd") or 0
-        range_low = career.get("salary_range_low") or int(median * 0.6)
-        range_high = career.get("salary_range_high") or int(median * 1.6)
-
-        if median == 0:
-            return {
-                "predicted_salary_low": 0,
-                "predicted_salary_mid": 0,
-                "predicted_salary_high": 0,
-                "confidence": "unavailable",
-                "factors": {},
-                "explanation": "Salary data not available for this career.",
-            }
-
-        # Calculate each factor score (0.0 - 1.0)
-        factors = {}
-
-        # 1. Skill match factor
-        if skill_gap:
-            factors["skill_match"] = skill_gap.get("match_score", 0.5)
-        else:
-            factors["skill_match"] = 0.5
-
-        # 2. Education factor
-        degree = (profile_data.get("profile", {}).get("highest_degree") or "").lower()
-        req_edu = (career.get("required_education") or "").lower()
-        user_mult = self._degree_score(degree)
-        req_mult = self._degree_score(req_edu)
-        factors["education"] = min(user_mult / max(req_mult, 0.7), 1.3)
-
-        # 3. Experience factor
-        skills = profile_data.get("skills", [])
-        avg_experience = 0.0
-        if skills:
-            experiences = [s.get("years_experience", 0) or 0 for s in skills]
-            avg_experience = np.mean(experiences) if experiences else 0
-        req_years = career.get("typical_experience_years", 2) or 2
-        factors["experience"] = min(avg_experience / max(req_years, 1), 1.5)
-
-        # 4. Certifications factor
-        certs = profile_data.get("certifications", [])
-        req_certs = career.get("required_certifications") or []
-        if req_certs:
-            cert_match = min(len(certs) / len(req_certs), 1.0)
-        else:
-            cert_match = min(len(certs) / 3.0, 1.0)  # Bonus for any certs
-        factors["certifications"] = cert_match
-
-        # 5. GPA factor
-        cgpa = profile_data.get("profile", {}).get("current_cgpa", 0) or 0
-        factors["gpa"] = min(cgpa / 10.0, 1.0)
-
-        # 6. Market demand adjustment
-        demand = (career.get("market_demand") or "medium").lower()
-        factors["market_adjustment"] = self.DEMAND_MULTIPLIERS.get(demand, 1.0)
-
-        # Compute weighted composite score
-        composite = sum(
-            factors[k] * self.WEIGHTS[k] for k in self.WEIGHTS
+        median = self._number(career.get("median_salary_usd"))
+        low = self._number(career.get("salary_range_low"))
+        high = self._number(career.get("salary_range_high"))
+        valid_range = (
+            median is not None
+            and median > 0
+            and low is not None
+            and high is not None
+            and 0 < low <= median <= high
         )
-
-        # Map composite to salary range position
-        # 0.0 → range_low, 0.5 → median, 1.0 → range_high
-        if composite >= 0.5:
-            # Upper half: median → range_high
-            position = (composite - 0.5) / 0.5
-            predicted_mid = int(median + position * (range_high - median))
-        else:
-            # Lower half: range_low → median
-            position = composite / 0.5
-            predicted_mid = int(range_low + position * (median - range_low))
-
-        # Confidence interval (±10-20% based on data quality)
-        data_quality = self._assess_data_quality(profile_data, career)
-        margin = 0.10 if data_quality > 0.7 else (0.15 if data_quality > 0.4 else 0.20)
-
-        predicted_low = int(predicted_mid * (1 - margin))
-        predicted_high = int(predicted_mid * (1 + margin))
-
-        # Confidence level
-        if data_quality > 0.7 and composite > 0.4:
-            confidence = "high"
-        elif data_quality > 0.4:
-            confidence = "medium"
-        else:
-            confidence = "low"
-
-        # Generate explanation
-        explanation_parts = []
-        if factors["skill_match"] >= 0.7:
-            explanation_parts.append("Strong skill alignment pushes salary upward")
-        elif factors["skill_match"] < 0.3:
-            explanation_parts.append("Skill gaps may limit initial salary")
-
-        if factors["education"] >= 1.1:
-            explanation_parts.append("Your education level exceeds typical requirements")
-        elif factors["education"] < 0.9:
-            explanation_parts.append("Additional education could increase earning potential")
-
-        if factors["experience"] >= 0.8:
-            explanation_parts.append("Your experience level supports competitive compensation")
-        elif factors["experience"] < 0.3:
-            explanation_parts.append("More experience would strengthen salary negotiations")
-
-        if demand == "high":
-            explanation_parts.append("High market demand increases earning potential")
-
-        return {
-            "predicted_salary_low": predicted_low,
-            "predicted_salary_mid": predicted_mid,
-            "predicted_salary_high": predicted_high,
-            "career_range": {
-                "low": range_low,
-                "median": median,
-                "high": range_high,
-            },
-            "composite_score": round(composite, 4),
-            "confidence": confidence,
-            "factors": {k: round(v, 4) for k, v in factors.items()},
-            "factor_weights": self.WEIGHTS,
-            "explanation": " | ".join(explanation_parts) if explanation_parts else (
-                "Prediction based on profile-career alignment"
+        result = {
+            "predicted_salary_low": 0,
+            "predicted_salary_mid": 0,
+            "predicted_salary_high": 0,
+            "career_range": {},
+            "composite_score": 0.0,
+            "confidence": "unavailable",
+            "factors": {},
+            "factor_weights": {},
+            "data_quality": 0.0,
+            "currency": "USD",
+            "period": "year",
+            "method": "rules_based_uncalibrated",
+            "explanation": (
+                "Salary estimate unavailable: valid catalog median and range are " "required."
             ),
-            "data_quality": round(data_quality, 4),
         }
+        if not valid_range or median is None or low is None or high is None:
+            return result
+
+        profile = profile_data.get("profile") or {}
+        factors = {}
+        if skill_gap and (career.get("required_skills") or career.get("preferred_skills")):
+            value = self._number(skill_gap.get("match_score"))
+            if value is not None:
+                factors["skill_match"] = min(value, 1.0)
+        degree = self._degree_score(str(profile.get("highest_degree") or "").lower())
+        required_degree = self._degree_score(str(career.get("required_education") or "").lower())
+        if degree is not None and required_degree is not None:
+            factors["education"] = min(degree / required_degree, 1.0)
+        # Skill experience overlaps: do not sum it or dilute it with unrelated skills.
+        relevant = {str(name).strip().casefold() for name in (career.get("required_skills") or {})}
+        experiences = [
+            self._number(s.get("years_experience"))
+            for s in profile_data.get("skills", [])
+            if str(s.get("name") or (s.get("skill") or {}).get("name", "")).strip().casefold()
+            in relevant
+        ]
+        known_experience = [x for x in experiences if x is not None]
+        required_years = self._number(career.get("typical_experience_years"))
+        if known_experience and required_years is not None:
+            factors["experience"] = (
+                1.0 if required_years == 0 else min(max(known_experience) / required_years, 1.0)
+            )
+        required_certs = {
+            str(c).strip().casefold() for c in career.get("required_certifications") or []
+        }
+        if required_certs and "certifications" in profile_data:
+            held = {
+                str(c.get("name", "")).strip().casefold()
+                for c in profile_data.get("certifications", [])
+            }
+            factors["certifications"] = len(held & required_certs) / len(required_certs)
+        gpa = self._number(profile.get("current_cgpa"))
+        if gpa is not None and gpa <= 10:
+            factors["gpa"] = gpa / 10.0
+        # Missing evidence is neutral, not fabricated academic/experience evidence.
+        # Demand is already represented by catalog salaries; don't apply it twice.
+        weights = {k: v for k, v in self.WEIGHTS.items() if k != "market_adjustment"}
+        total = sum(weights.values())
+        composite = sum(factors.get(k, 0.5) * w for k, w in weights.items()) / total
+        mid = int(
+            median + (composite - 0.5) * 2 * (high - median)
+            if composite >= 0.5
+            else low + composite * 2 * (median - low)
+        )
+        quality = sum(weights[k] for k in factors) / total
+        margin = 0.10 if quality > 0.7 else 0.15 if quality > 0.4 else 0.20
+        result.update(
+            {
+                "predicted_salary_low": max(int(low), int(mid * (1 - margin))),
+                "predicted_salary_mid": mid,
+                "predicted_salary_high": min(int(high), int(mid * (1 + margin))),
+                "career_range": {"low": int(low), "median": int(median), "high": int(high)},
+                "composite_score": round(composite, 4),
+                "confidence": "uncalibrated",
+                "factors": {k: round(v, 4) for k, v in factors.items()},
+                "factor_weights": {k: round(v / total, 4) for k, v in weights.items()},
+                "data_quality": round(quality, 4),
+                "explanation": (
+                    "Illustrative annual USD estimate from catalog salaries and profile evidence. "
+                    "Missing factors use a neutral score. The range is a heuristic band, "
+                    "not a statistical confidence interval. No live market, location "
+                    "adjustment, or validated earnings forecast is used."
+                ),
+            }
+        )
+        return result
+
+    @staticmethod
+    def _number(value: Any) -> float | None:
+        import math
+
+        if isinstance(value, bool):
+            return None
+        try:
+            value = float(value)
+            return value if math.isfinite(value) and value >= 0 else None
+        except (TypeError, ValueError):
+            return None
 
     def predict_multiple(
         self,
@@ -220,29 +204,6 @@ class SalaryPredictor:
 
         return sorted(results, key=lambda x: x["predicted_salary_mid"], reverse=True)
 
-    def _degree_score(self, degree_str: str) -> float:
-        """Map a degree string to a score multiplier."""
-        for key, mult in self.DEGREE_MULTIPLIERS.items():
-            if key in degree_str:
-                return mult
-        return 0.9  # Default for unrecognized
-
-    def _assess_data_quality(
-        self, profile: dict, career: dict
-    ) -> float:
-        """
-        Assess how much data we have for a reliable prediction.
-
-        Returns 0.0 - 1.0 score.
-        """
-        checks = [
-            bool(profile.get("skills")),
-            bool(profile.get("profile", {}).get("current_cgpa")),
-            bool(profile.get("profile", {}).get("highest_degree")),
-            bool(profile.get("certifications")),
-            bool(profile.get("academics")),
-            bool(career.get("median_salary_usd")),
-            bool(career.get("required_skills")),
-            bool(career.get("salary_range_low")),
-        ]
-        return sum(checks) / len(checks)
+    def _degree_score(self, degree_str: str) -> float | None:
+        matches = [mult for key, mult in self.DEGREE_MULTIPLIERS.items() if key in degree_str]
+        return max(matches) if matches else None

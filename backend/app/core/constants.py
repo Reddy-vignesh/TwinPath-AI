@@ -36,7 +36,7 @@ TOTAL_FEATURE_DIM: int = (
     + RESUME_FEATURE_DIM
 )
 
-assert TOTAL_FEATURE_DIM == 216, f"Feature dimensions must sum to 216, got {TOTAL_FEATURE_DIM}"  # noqa: S101
+assert TOTAL_FEATURE_DIM == 216, f"Feature dimensions must sum to 216, got {TOTAL_FEATURE_DIM}"
 
 # Feature group index ranges (start, end) — half-open intervals
 FEATURE_GROUP_RANGES: dict[str, tuple[int, int]] = {
@@ -48,16 +48,10 @@ FEATURE_GROUP_RANGES: dict[str, tuple[int, int]] = {
     ),
     "career_goal": (
         ACADEMIC_FEATURE_DIM + SKILL_FEATURE_DIM + INTEREST_FEATURE_DIM,
-        ACADEMIC_FEATURE_DIM
-        + SKILL_FEATURE_DIM
-        + INTEREST_FEATURE_DIM
-        + CAREER_GOAL_FEATURE_DIM,
+        ACADEMIC_FEATURE_DIM + SKILL_FEATURE_DIM + INTEREST_FEATURE_DIM + CAREER_GOAL_FEATURE_DIM,
     ),
     "project": (
-        ACADEMIC_FEATURE_DIM
-        + SKILL_FEATURE_DIM
-        + INTEREST_FEATURE_DIM
-        + CAREER_GOAL_FEATURE_DIM,
+        ACADEMIC_FEATURE_DIM + SKILL_FEATURE_DIM + INTEREST_FEATURE_DIM + CAREER_GOAL_FEATURE_DIM,
         ACADEMIC_FEATURE_DIM
         + SKILL_FEATURE_DIM
         + INTEREST_FEATURE_DIM
@@ -135,7 +129,7 @@ RECOMMENDATION_WEIGHTS: dict[str, float] = {
     "psychometric_alignment": 0.10,
 }
 
-assert abs(sum(RECOMMENDATION_WEIGHTS.values()) - 1.0) < 1e-9, "Weights must sum to 1.0"  # noqa: S101
+assert abs(sum(RECOMMENDATION_WEIGHTS.values()) - 1.0) < 1e-9, "Weights must sum to 1.0"
 
 
 # ====================================================================

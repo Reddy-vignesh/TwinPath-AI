@@ -9,6 +9,10 @@ Two-table design mirroring skills:
 from __future__ import annotations
 
 import uuid
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.models.profile import StudentProfile
 
 from sqlalchemy import (
     ForeignKey,
@@ -18,16 +22,14 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.constants import (
-    INTENSITY_MAX,
     INTENSITY_MIN,
     NAME_MAX_LENGTH,
     InterestCategory,
 )
-from app.models.base import Base, TimestampMixin, UUIDMixin
+from app.models.base import GUID, Base, TimestampMixin, UUIDMixin
 
 
 class Interest(UUIDMixin, TimestampMixin, Base):
@@ -46,18 +48,16 @@ class Interest(UUIDMixin, TimestampMixin, Base):
         nullable=False,
         default=InterestCategory.OTHER.value,
     )
-    description: Mapped[str | None] = mapped_column(
-        Text, nullable=True
-    )
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # ── Relationships ──────────────────────────────────────────
-    user_interests: Mapped[list["UserInterest"]] = relationship(
-        "UserInterest", back_populates="interest", lazy="noload",
+    user_interests: Mapped[list[UserInterest]] = relationship(
+        "UserInterest",
+        back_populates="interest",
+        lazy="noload",
     )
 
-    __table_args__ = (
-        Index("ix_interests_category", "category"),
-    )
+    __table_args__ = (Index("ix_interests_category", "category"),)
 
     def __repr__(self) -> str:
         return f"<Interest(id={self.id}, name={self.name})>"
@@ -69,12 +69,12 @@ class UserInterest(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "user_interests"
 
     profile_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
+        GUID(),
         ForeignKey("student_profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
     interest_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
+        GUID(),
         ForeignKey("interests.id", ondelete="CASCADE"),
         nullable=False,
     )
@@ -83,16 +83,17 @@ class UserInterest(UUIDMixin, TimestampMixin, Base):
         nullable=False,
         default=INTENSITY_MIN,
     )
-    source: Mapped[str | None] = mapped_column(
-        String(50), nullable=True
-    )
+    source: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
     # ── Relationships ──────────────────────────────────────────
-    profile: Mapped["StudentProfile"] = relationship(  # noqa: F821
-        "StudentProfile", back_populates="interests",
+    profile: Mapped[StudentProfile] = relationship(
+        "StudentProfile",
+        back_populates="interests",
     )
     interest: Mapped[Interest] = relationship(
-        "Interest", back_populates="user_interests", lazy="selectin",
+        "Interest",
+        back_populates="user_interests",
+        lazy="selectin",
     )
 
     __table_args__ = (

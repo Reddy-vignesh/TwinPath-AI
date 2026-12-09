@@ -6,10 +6,10 @@ Pydantic schemas for What-If simulations and salary predictions.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
-from pydantic import BaseModel, Field
-
+from pydantic import BaseModel, Field, model_validator
 
 # ── What-If Simulation ───────────────────────────────────────────
 
@@ -27,6 +27,75 @@ class SimulationMutation(BaseModel):
         default_factory=dict,
         description="Mutation-specific parameters",
     )
+
+    @model_validator(mode="after")
+    def validate_mutation(self) -> SimulationMutation:
+        p = self.params
+        allowed = {
+            "add_skill",
+            "upgrade_skill",
+            "remove_skill",
+            "add_certification",
+            "change_goal",
+            "update_academic",
+            "adjust_trait",
+        }
+        if self.type not in allowed:
+            raise ValueError("Unknown simulation operation")
+        if self.type in {"add_skill", "upgrade_skill", "remove_skill", "add_certification"} and (
+            not isinstance(p.get("name"), str) or not p["name"].strip()
+        ):
+            raise ValueError("A name is required")
+        if self.type in {"add_skill", "upgrade_skill"}:
+            level = p.get("proficiency_level", 5)
+            if isinstance(level, bool) or not isinstance(level, int) or not 1 <= level <= 10:
+                raise ValueError("Proficiency must be an integer from 1 to 10")
+            years = p.get("years_experience", 0)
+            if not isinstance(years, (int, float)) or not math.isfinite(years) or years < 0:
+                raise ValueError("Experience must be a nonnegative finite number")
+        if self.type == "adjust_trait":
+            if p.get("trait") not in {
+                "openness",
+                "conscientiousness",
+                "extraversion",
+                "agreeableness",
+                "neuroticism",
+                "risk_tolerance",
+                "creativity_score",
+                "leadership_score",
+                "analytical_score",
+                "communication_score",
+            }:
+                raise ValueError("Unknown psychometric trait")
+            value = p.get("value")
+            if (
+                not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or not 0 <= value <= 1
+            ):
+                raise ValueError("Trait value must be between 0 and 1")
+        if self.type == "update_academic":
+            field = p.get("field")
+            if field not in {
+                "current_cgpa",
+                "highest_degree",
+                "current_major",
+                "graduation_year",
+                "current_university",
+            }:
+                raise ValueError("Unknown academic field")
+            value = p.get("value")
+            if field in {"current_cgpa", "graduation_year"}:
+                low, high = (0, 10) if field == "current_cgpa" else (1900, 2200)
+                if (
+                    not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    or not low <= value <= high
+                ):
+                    raise ValueError("Invalid academic value")
+            elif not isinstance(value, str):
+                raise ValueError("Academic text must be a string")
+        return self
 
 
 class SimulationRequest(BaseModel):
@@ -81,6 +150,10 @@ class SalaryPredictionResult(BaseModel):
     predicted_salary_low: int
     predicted_salary_mid: int
     predicted_salary_high: int
+    currency: str
+    period: str
+    method: str
+    factor_weights: dict[str, float]
     career_range: dict[str, int]
     composite_score: float
     confidence: str
@@ -92,7 +165,7 @@ class SalaryPredictionResult(BaseModel):
 class SalaryComparisonResponse(BaseModel):
     """Multiple salary predictions for comparison."""
 
-    predictions: list[dict[str, Any]]
+    predictions: list[SalaryPredictionResult]
     highest_potential: str
     summary: str
 

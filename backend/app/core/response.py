@@ -10,14 +10,14 @@ This ensures frontend can always rely on a predictable response shape.
 
 from __future__ import annotations
 
-from typing import Any, Generic, TypeVar
+from typing import Any, TypeVar
 
 from pydantic import BaseModel, Field
 
 T = TypeVar("T")
 
 
-class SuccessResponse(BaseModel, Generic[T]):
+class SuccessResponse[T](BaseModel):
     """Standard success response envelope."""
 
     success: bool = Field(default=True, description="Whether the request succeeded")
@@ -38,12 +38,10 @@ class ErrorResponse(BaseModel):
 
     success: bool = Field(default=False, description="Always false for errors")
     message: str = Field(description="Human-readable error summary")
-    errors: list[ErrorDetail] = Field(
-        default_factory=list, description="Detailed error list"
-    )
+    errors: list[ErrorDetail] = Field(default_factory=list, description="Detailed error list")
 
 
-class PaginatedData(BaseModel, Generic[T]):
+class PaginatedData[T](BaseModel):
     """Paginated data wrapper."""
 
     items: list[T] = Field(description="Page of results")

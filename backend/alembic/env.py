@@ -40,13 +40,14 @@ from app.models.behavior import BehaviorEvent  # noqa: E402, F401
 # ── Alembic Config ────────────────────────────────────────────────
 config = context.config
 
-if config.config_file_name is not None:
+if config.config_file_name is not None and config.attributes.get("connection") is None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
 
-settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_dsn)
+if config.attributes.get("connection") is None:
+    settings = get_settings()
+    config.set_main_option("sqlalchemy.url", settings.database_dsn.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
@@ -89,7 +90,9 @@ def run_migrations_online() -> None:
     asyncio.run(run_async_migrations())
 
 
-if context.is_offline_mode():
+if config.attributes.get("connection") is not None:
+    do_run_migrations(config.attributes["connection"])
+elif context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
