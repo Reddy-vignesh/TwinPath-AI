@@ -2,6 +2,7 @@
 
 > **Role:** Permanent technical agent for **Decision Twin AI** (branded **TwinPath AI** in the UI).
 > **Repository:** `Reddy-vignesh/TwinPath-AI`
+> **Primary / Production Branch:** `main` (authoritative source of truth for code, migrations, configs, tests, and persistent project memory)
 > **Last Updated:** 2026-12-09
 
 ---
@@ -14,9 +15,10 @@ Whenever a new conversation begins or the user sends `continue`:
    - `docs/project-memory/SESSION_HANDOVER.md` (latest checkpoint, branch, commits, blockers, next action)
    - `docs/project-memory/DEVELOPMENT_STATUS.md` (stage progress, tests, known issues)
    - `docs/project-memory/ERROR_HISTORY.md` (past root causes and fixes — never repeat failed approaches)
-2. **Inspect local Git state** (`git status`, `git branch -vv`, `git log -n 10 --oneline`) before making changes.
+2. **Inspect local Git state** (`git fetch origin`, `git status`, `git branch -vv`, `git log -n 10 --oneline`) using `main` as the primary reference branch before making changes.
 3. **Never restart completed stages** or rebuild working functionality from scratch.
 4. **Update relevant `docs/project-memory/*` files** after every meaningful feature, bug fix, database change, infrastructure modification, or deployment.
+5. **Resume the latest unfinished authorized task** using `main` as the baseline.
 
 ---
 
@@ -64,15 +66,33 @@ Whenever a new conversation begins or the user sends `continue`:
 
 ---
 
-## 5. Git & Deployment Safety
+## 5. Branch Strategy, Git & Deployment Workflow
 
-- Preserve existing uncommitted/untracked user files (including `PROJECT_MEMORY.md` in local worktrees until explicitly retired).
-- Never `git push --force`, rewrite published history, delete `main`/`staging`, or run `git reset --hard` / `git clean -fd` for routine debugging.
-- Obtain **explicit user approval** before:
-  - Production (`main`) deployments when not already authorized for the task
-  - Destructive database operations or risky production migrations
-  - Creating/deleting cloud services or upgrading paid plans
-  - Weakening security policies or major architecture changes
+- **Authoritative Primary & Production Branch (`main`):**
+  - `main` is the canonical source of truth for frontend, backend, ML modules, Alembic migrations, deployment/app configs, tests, and `AGENTS.md` + `docs/project-memory/*`.
+  - Both Render production services (`twinpath-ai` and `twinpath-backend`) deploy automatically from `main`. Treat pushing/merging to `main` as a **production deployment**.
+  - `staging` is optional and is **not** the default destination for routine work. Use temporary feature branches or isolated local worktrees only when warranted for complex or risky changes.
+  - Never push unfinished, experimental, or untested code directly to `main`.
+- **Standard Routine Workflow (13 Steps):**
+  1. Read `AGENTS.md` and relevant `docs/project-memory/*` files.
+  2. Fetch and inspect the latest `main` branch.
+  3. Preserve existing local changes (including untracked `PROJECT_MEMORY.md` in local worktrees until explicitly retired).
+  4. Implement the requested changes.
+  5. Run relevant tests, linters, typechecks, and builds.
+  6. Fix discovered errors.
+  7. Review the complete code difference.
+  8. Update `docs/project-memory/*`.
+  9. Create meaningful Git commits.
+  10. Push or merge verified changes into `main` when deployment is authorized.
+  11. Monitor automatic Render deployments (`list_deploys`, `get_deploy`, `list_logs`).
+  12. Verify production functionality (`/api/v1/health/ready` and runtime smoke checks).
+  13. Record the final deployment results in `docs/project-memory/*`.
+- **Safety Gates:**
+  - Never `git push --force`, rewrite published history, delete branches (`main`, `staging`, `project_recovery_audit`) without approval, or run `git reset --hard` / `git clean -fd` for routine debugging.
+  - Obtain **explicit user approval** before:
+    - Destructive database operations or high-risk production migrations (all DB changes require compatibility checks & verified backups/recovery plans first)
+    - Creating/deleting cloud services or upgrading paid plans
+    - Weakening security policies or major architecture changes
 
 ---
 

@@ -7,13 +7,13 @@
 ## Active / Open Incidents (2026-12-09)
 
 ### ERR-OPEN-001 — Production Frontend/Backend Version Split (`VERIFIED` Root Cause)
-- **Symptom:** `https://twinpath-ai.onrender.com` serves `f669164` (`dep-dccgl0uk1f9s73adr5hg`, live), while `https://twinpath-backend.onrender.com` still serves `182e56b` (`dep-daqjorh45ssc73dk4ih0`, deployed 2026-09-24).
-- **Verified Root Cause (`VERIFIED` via Render deploy `dep-dccgl0uk1f9s73adr5l0` logs):**
+- **Symptom:** `https://twinpath-ai.onrender.com` serves `f669164` (`live`), while `https://twinpath-backend.onrender.com` still serves degraded `182e56b` (deployed 2026-09-24).
+- **Verified Root Cause (`VERIFIED` via Render deploy logs):**
   - When PR #1 merged `f669164` into `main` on `2026-12-09T08:00:03Z`, Render built `f669164` cleanly (`08:01:29Z`), then crashed on startup (`08:02:23Z`, `nonZeroExit: 1`) with:
     `pydantic_core._pydantic_core.ValidationError: Value error, Credentialed CORS requires explicit origins.`
-  - Render's `CORS_ORIGINS` env var on `twinpath-backend` contains wildcard `*`, which `f669164`'s `config.py` rejects (`*` forbidden with credentialed CORS). Render therefore kept `182e56b` live.
+  - Render's `CORS_ORIGINS` env var on `twinpath-backend` contains wildcard `*`, which `f669164`'s `config.py` rejects (`*` forbidden with credentialed CORS). Render therefore kept degraded `182e56b` live.
   - Additionally, `twinpath-backend` still has `startCommand = gunicorn app.main:app -w 2 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:$PORT` and `healthCheckPath = ""`, rather than `python -m app.server` (1 worker + `alembic upgrade head`) and `/api/v1/health/ready`.
-- **Next Step:** After owner approves recovery plan, replace `CORS_ORIGINS` on Render with exact origins (`https://twinpath-ai.onrender.com`), align `twinpath-db` Alembic state (`ERR-OPEN-005`), update `startCommand` to `python -m app.server` & `healthCheckPath` to `/api/v1/health/ready`, and redeploy.
+- **Next Step:** After owner approves recovery plan, update `CORS_ORIGINS` on Render to `https://twinpath-ai.onrender.com` (`deploy: false`), align `twinpath-db` Alembic state (`ERR-OPEN-005`), update `startCommand` to `python -m app.server` & `healthCheckPath` to `/api/v1/health/ready`, merge verified docs to `main` (triggering Render deploy), and verify.
 
 ### ERR-OPEN-002 — Production `GET /api/v1/careers` Returns HTTP 500 (`VERIFIED` Root Cause)
 - **Symptom:** `GET https://twinpath-backend.onrender.com/api/v1/careers` returns HTTP `500`.
@@ -23,7 +23,7 @@
 - **Next Step:** Resolved automatically once `twinpath-backend` deploys `f669164` after `ERR-OPEN-001` & `ERR-OPEN-005` fixes.
 
 ### ERR-OPEN-005 — Missing `alembic_version` & `auth_limits` in Production `twinpath-db` (`VERIFIED`)
-- **Symptom:** Supabase `twinpath-db` (`minplatrbdpehcwwngrg`) has `17` tables (including `cb0432bf2701` columns and `feedback_reports`), but `has_alembic_version = false` and `has_auth_limits = false`.
+- **Symptom:** Supabase `twinpath-db` has `17` tables (including `cb0432bf2701` columns and `feedback_reports`), but `has_alembic_version = false` and `has_auth_limits = false`.
 - **Impact:**
   1. Running `python -m app.server` (`alembic upgrade head`) directly on `f669164` will execute `86d7e0c72ed9` (`CREATE TABLE audit_logs...`) and fail with `DuplicateTableError`.
   2. `f669164` auth routes (`/auth/send-otp`, `/auth/register`, `/auth/reset-password`) require `auth_limits`.

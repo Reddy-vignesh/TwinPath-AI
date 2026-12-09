@@ -1,6 +1,6 @@
 # Database Guide — Decision Twin AI (TwinPath AI)
 
-> **Status:** Codebase schema, Alembic chain, local SQLite state, AND production Supabase `twinpath-db` (`minplatrbdpehcwwngrg`) schema/FK integrity **VERIFIED** on 2026-12-09. Render env var string verification remains **BLOCKED** pending Render MCP.
+> **Status:** Codebase schema, Alembic chain, local SQLite state, AND production Supabase `twinpath-db` schema/FK/grant audit **VERIFIED** on 2026-12-09. Render `DATABASE_URL` confirmation & backup export remain pending before recovery execution.
 
 ---
 
@@ -56,17 +56,18 @@
 
 ---
 
-## 5. Production Supabase (`twinpath-db`, `minplatrbdpehcwwngrg`) State (`VERIFIED` 2026-12-09)
+## 5. Production Supabase (`twinpath-db`) State (`VERIFIED` 2026-12-09)
 
-- **Engine:** PostgreSQL `17.6.1.147` (`ap-southeast-1`, `ACTIVE_HEALTHY`, project URL `https://minplatrbdpehcwwngrg.supabase.co`).
+- **Engine:** PostgreSQL `17.6.1.147` (`ap-southeast-1`, `ACTIVE_HEALTHY`).
 - **Tables Present (`17`):** `users` (`15`), `student_profiles` (`15`), `careers` (`20`), `skills` (`98`), `user_skills` (`30`), `interests`, `user_interests`, `academic_records`, `course_grades`, `certifications`, `projects`, `psychometric_assessments`, `refresh_tokens` (`101`), `otp_verifications` (`29`), `feedback_reports` (`0`), `audit_logs`, `behavior_events`.
 - **Full Schema & Constraint Validation (`VERIFIED`):**
   - Diffed all `18` ORM tables, columns, nullability, varchar lengths, indexes, and foreign-key `ON DELETE` rules against `f669164` SQLAlchemy metadata.
-  - **Result:** Missing table = `auth_limits` (`da28e013adc1`) and `alembic_version`; `careers.market_demand` is `varchar(20)` in DB vs `String(50)` in ORM (safe for current values); **0 missing indexes**, **0 FK constraint/delete-rule discrepancies**, **0 orphan FK rows**.
-- **Isolated Migration Test (`VERIFIED`):** Tested `alembic stamp 4c63d255c171` → `alembic upgrade head` (×2 idempotency) on a 17-table replica DB with sample rows; reached `cb0432bf2701` (`19` tables including `auth_limits`), `0` FK errors, all sample rows preserved.
+  - **Result:** Missing table = `auth_limits` (`da28e013adc1`) and `alembic_version`; `careers.market_demand` is `varchar(20)` in DB vs `String(50)` in ORM (observed values: `high`, `medium`, max 6 chars); **0 missing indexes**, **0 FK constraint/delete-rule discrepancies**, **0 orphan FK rows**.
+- **Isolated Migration Test (`VERIFIED`):** Tested `alembic stamp 4c63d255c171` → `alembic upgrade head` (×2 idempotency) on an isolated 17-table SQLite replica DB with sample rows; reached `cb0432bf2701` (`19` tables including `auth_limits`), `0` FK errors, all sample rows preserved. *(Note: Local PostgreSQL and Docker were unavailable and Supabase branching requires Pro, so PostgreSQL DDL equivalence was verified line-by-line against `da28e013adc1`/`cb0432bf2701` and CI PostgreSQL 16 runs.)*
 - **Security Posture (`VERIFIED`):**
-  - `PostgREST 14.5` is active; `anon` and `authenticated` currently have `SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER` on all `17` `public` tables with `rowsecurity = false`.
-  - `postgres` role (used by FastAPI/Alembic) has `rolbypassrls = true`, while `anon`/`authenticated` have `rolbypassrls = false`. Revoking `anon`/`authenticated` `public` privileges + enabling RLS (default-deny, no permissive public policies) secures PostgREST without affecting FastAPI.
+  - `PostgREST 14.5` is active; `anon` and `authenticated` currently have `USAGE` on schema `public` and `SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER` on all `17` `public` tables with `rowsecurity = false`. `public` has `0` views, `0` matviews, `0` functions, and `0` sequences.
+  - `pg_default_acl` in `public` (for `postgres` and `supabase_admin`) automatically grants table/sequence/function privileges to `anon` and `authenticated` on new objects unless revoked.
+  - `postgres` role (used by FastAPI/Alembic) has `rolbypassrls = true`, while `anon`/`authenticated` have `rolbypassrls = false`. Revoking `anon`/`authenticated` `public` privileges + altering default privileges + enabling RLS (default-deny, no permissive public policies) secures PostgREST without affecting FastAPI.
 - **Backup Status (`UNKNOWN` via MCP):** `list_branches` returned `[]`; automated Supabase backup/PITR availability is not visible via MCP and must be verified/exported in Supabase Dashboard (`Database -> Backups`) before production DDL.
 - **Catalog Note:** `Startup Founder / Entrepreneur` has `salary_range_low=0, median_salary_usd=0, salary_range_high=500000` (intentionally treated as `unavailable` by `SalaryPredictor`).
 

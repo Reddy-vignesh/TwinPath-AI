@@ -33,3 +33,11 @@
 ## DL-007 — Permanent Documentation Structure & Recovery Reconciliation (2026-12-09)
 - **Decision:** Establish `AGENTS.md` + `docs/project-memory/*.md` as the canonical persistent memory inside Git, preserving useful context from untracked `PROJECT_MEMORY.md`, `STAGING_HANDOFF.md`, and `README.md` while correcting `PROJECT_MEMORY.md`'s outdated claim that `main` remained at `820edfc`.
 - **Rationale:** Prevents context loss across sessions while ensuring Git/Render reality overrides stale handoff notes.
+
+## DL-008 — Permanent `main`-First Branch & Deployment Strategy (2026-12-09)
+- **Decision:** Adopt `main` as the permanent authoritative branch for all source code, migrations, configurations, tests, persistent project memory, and Render automatic production deployments. `staging` is optional and retained only until consolidation and production recovery are verified (not deleted without owner approval).
+- **Rationale:** Both `twinpath-ai` and `twinpath-backend` on Render already auto-deploy from `main` (`render.yaml` staging services are unprovisioned), so maintaining `main` as the single canonical baseline eliminates branch drift while using temporary branches/worktrees only for risky changes.
+
+## DL-009 — Default-Deny Supabase PostgREST Lockdown (Pending Recovery Approval)
+- **Decision:** Revoke `anon` and `authenticated` privileges (including `ALTER DEFAULT PRIVILEGES`) on `public` tables/sequences/functions and enable default-deny Row Level Security (`ENABLE ROW LEVEL SECURITY` with zero permissive public policies) on all `twinpath-db` tables, while FastAPI/Alembic continue connecting via `postgres` (`rolbypassrls = true`).
+- **Rationale:** `PostgREST` is active on `twinpath-db` and the frontend has no direct Supabase client dependency, so default-deny prevents unauthorized Data API access to `users`, `refresh_tokens`, `otp_verifications`, and `student_profiles` without breaking FastAPI.

@@ -42,12 +42,10 @@ Before pushing changes intended for staging or production:
 
 ## 2. Branch & Release Promotion Strategy
 
-- **`staging` branch:** Integration, CI verification, and staging deployment branch (per approved recovery policy, pending confirmation of `twinpath-backend` branch setting in Render).
-- **`main` branch:** Production branch (currently `twinpath-ai.onrender.com` reflects `f669164` merged via PR #1; `twinpath-backend` branch & auto-deploy status must be verified in Render before any production push).
-- **Never push directly to `main`** without first verifying:
-  - Staging or isolated PostgreSQL migration compatibility
-  - Required Render env vars (`APP_ENV=production`, `APP_DEBUG=false`, `JWT_SECRET_KEY`, `CORS_ORIGINS`, `DATABASE_URL`, mail provider)
-  - Explicit user approval for high-risk or initial recovery deployments.
+- **`main` branch (Primary & Production):** Canonical source of truth for all code, migrations, tests, and project memory. Both `twinpath-ai` and `twinpath-backend` on Render auto-deploy on commits to `main`.
+- **Routine Workflow:** Fetch/branch or work against `main`, run all local checks (`pytest`, `ruff`, `black`, `mypy`, `npm test`, `npm run lint`, `tsc`, `npm run build`), update `docs/project-memory/*`, commit & push/merge verified changes to `main` (when deployment is authorized), monitor Render deployment, and verify production health & smoke tests.
+- **Optional Isolation:** Use temporary feature branches or local worktrees for risky or multi-step changes; `staging` is optional and not required for routine tasks.
+- **Never push untested/experimental code directly to `main`**, and always verify DB backup + Alembic compatibility before deploying schema changes.
 
 ---
 
