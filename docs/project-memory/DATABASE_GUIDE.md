@@ -1,6 +1,6 @@
 # Database Guide — Decision Twin AI (TwinPath AI)
 
-> **Status:** Codebase schema, Alembic chain, and local SQLite state **VERIFIED**. Production PostgreSQL provider and live migration state **BLOCKED** pending Render/Supabase inspection.
+> **Status:** Codebase schema, Alembic chain, local SQLite state, AND production Supabase `twinpath-db` (`minplatrbdpehcwwngrg`) schema/FK integrity **VERIFIED** on 2026-12-09. Render env var string verification remains **BLOCKED** pending Render MCP.
 
 ---
 
@@ -56,7 +56,22 @@
 
 ---
 
-## 5. Local Database State (`VERIFIED` 2026-12-09)
+## 5. Production Supabase (`twinpath-db`, `minplatrbdpehcwwngrg`) State (`VERIFIED` 2026-12-09)
+
+- **Engine:** PostgreSQL `17.6.1.147` (`ap-southeast-1`, `ACTIVE_HEALTHY`).
+- **Tables Present (`17`):** `users` (`15`), `student_profiles` (`15`), `careers` (`20`), `skills` (`98`), `user_skills` (`30`), `interests`, `user_interests`, `academic_records`, `course_grades`, `certifications`, `projects`, `psychometric_assessments`, `refresh_tokens` (`101`), `otp_verifications` (`29`), `feedback_reports` (`0`), `audit_logs`, `behavior_events`.
+- **Foreign-Key Integrity:** **`0` orphan rows** verified across `student_profiles`, `user_skills`, `user_interests`, `refresh_tokens`, `academic_records`, `course_grades`, `certifications`, `projects`, and `feedback_reports`.
+- **Alembic Migration Drift (`CRITICAL`):**
+  - **`alembic_version` table DOES NOT EXIST** (`has_alembic_version = false`).
+  - **`auth_limits` table DOES NOT EXIST** (`has_auth_limits = false`, missing from `da28e013adc1`).
+  - However, all `cb0432bf2701` columns (`careers.{short_description, job_outlook, required_education}`, `student_profiles.coding_profiles`, `user_skills.application_contexts`) and `feedback_reports` **ALREADY EXIST** (and `careers.education_level_min` is absent).
+  - **Implication:** Running `alembic upgrade head` blindly on `twinpath-db` will crash in `86d7e0c72ed9` (`DuplicateTableError` on `audit_logs`). Recovery requires backing up `twinpath-db`, safely aligning `auth_limits` + stamping/upgrading `alembic_version` to `cb0432bf2701` (`da28e013adc1` -> `cb0432bf2701`).
+- **Security Advisory (`CRITICAL`):** Supabase `get_advisors(security)` reports **RLS disabled (`rowsecurity = false`) on all `17` `public` tables**, exposing them via Supabase PostgREST to `anon`/`authenticated` keys if exposed. Do not blindly enable RLS without explicit policies/access plan.
+- **Catalog Note:** `Startup Founder / Entrepreneur` has `salary_range_low=0, median_salary_usd=0, salary_range_high=500000` (intentionally treated as `unavailable` by `SalaryPredictor`).
+
+---
+
+## 6. Local Database State (`VERIFIED` 2026-12-09)
 
 In `C:\Users\vighn\Documents\mine\Decision Ai Twin\backend\`:
 - **`decisiontwin.db`** (original legacy file, preserved untouched): `17` tables, **no `alembic_version`**, **no `auth_limits`**, `20` careers, `10` skills, `5` users, `6` profiles, **`58` foreign-key violations**.

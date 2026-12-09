@@ -12,10 +12,25 @@
 - **Root Cause:** `UNKNOWN` / `BLOCKED` pending Render dashboard inspection (possible failed auto-deploy on `main` after PR #1, disabled auto-deploy, different Render branch, or missing required prod env var / failing `alembic upgrade head`).
 - **Next Step:** Inspect `twinpath-backend` service settings, deploy events, and failed deploy logs in Render Dashboard before redeploying.
 
-### ERR-OPEN-002 — Production `GET /api/v1/careers` Returns HTTP 500 (`VERIFIED`)
+### ERR-OPEN-002 — Production `GET /api/v1/careers` Returns HTTP 500 (`VERIFIED` Root Cause)
 - **Symptom:** `GET https://twinpath-backend.onrender.com/api/v1/careers` and `/api/v1/careers?limit=3` return HTTP `500` (`{"success":false,"message":"An internal server error occurred.","errors":[]}`).
-- **Suspected Cause (`INFERRED`):** At `820edfc`, `Career` ORM model (`app/models/career.py`) lacked `short_description` / `required_education` (had `education_level_min`) and used `Float` for `median_salary_usd`, while `820edfc`'s `CareerSummaryRead` schema expected `short_description`, `required_education`, and `int` — OR production DB schema differs from `820edfc` ORM expectations.
-- **Next Step:** Confirm via Render runtime logs and production DB inspection.
+- **Verified Root Cause (`VERIFIED` via Supabase schema + `820edfc` code):**
+  - `twinpath-backend.onrender.com` is still running pre-`f669164` (`820edfc`) code, where `Career` ORM model (`app/models/career.py`) selects `careers.education_level_min` (`String(100)`) and lacks `short_description`/`job_outlook`/`required_education`.
+  - Meanwhile, production Supabase `twinpath-db` (`public.careers`) already has `short_description`, `job_outlook`, and `required_education`, and does **not** have `education_level_min`.
+  - Consequently, `820edfc`'s ORM `SELECT` on `careers` fails in PostgreSQL (`column careers.education_level_min does not exist`).
+- **Next Step:** Align `twinpath-backend` with `f669164` after safely resolving `ERR-OPEN-005` (`alembic_version` & `auth_limits`) and inspecting Render logs/env vars.
+
+### ERR-OPEN-005 — Missing `alembic_version` & `auth_limits` in Production `twinpath-db` (`VERIFIED`)
+- **Symptom:** Supabase `twinpath-db` (`minplatrbdpehcwwngrg`) has `17` tables (including `cb0432bf2701` columns and `feedback_reports`), but `has_alembic_version = false` and `has_auth_limits = false`.
+- **Impact:**
+  1. Running `python -m app.server` (`alembic upgrade head`) directly on `f669164` will execute `86d7e0c72ed9` (`CREATE TABLE audit_logs...`) and fail with `DuplicateTableError`.
+  2. `f669164` auth routes (`/auth/send-otp`, `/auth/register`, `/auth/reset-password`) require `auth_limits`.
+- **Planned Safe Fix (Pending User Approval + Render Verification):** Take pre-migration backup/export, apply `da28e013adc1` (`auth_limits`) cleanly (or run `cb0432bf2701` idempotently) and stamp `alembic_version` to `cb0432bf2701` before starting `f669164`.
+
+### ERR-OPEN-006 — RLS Disabled on All 17 `public` Tables in Supabase (`VERIFIED`)
+- **Symptom:** Supabase Security Advisor (`rls_disabled_in_public`) flags all `17` `public` tables with `rowsecurity = false`.
+- **Impact:** Any holder of the Supabase `anon` key could query/modify `public` tables via Supabase PostgREST Data API unless RLS (or schema exposure restriction) is configured.
+- **Next Step:** Decide with owner whether to revoke `anon`/`authenticated` grants or enable RLS (backend connects via privileged Postgres DSN).
 
 ### ERR-OPEN-003 — Render Free-Tier Cold-Start vs. 30s Frontend Timeout (`VERIFIED`)
 - **Symptom:** First probe to `twinpath-backend.onrender.com/api/v1/health` timed out at `15s`, succeeding on a `65s` probe once woken.

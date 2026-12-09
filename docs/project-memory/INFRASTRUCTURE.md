@@ -77,9 +77,11 @@ flowchart TB
 
 ## 4. Database Infrastructure Status
 
-- **Production Database (`PARTIALLY VERIFIED` / `BLOCKED`):**
-  - Live `/api/v1/health/ready` confirms a connected PostgreSQL database (`latency_ms: 11.82`).
-  - Whether it is **Supabase PostgreSQL** or **Render Managed PostgreSQL**, and whether Alembic revision `cb0432bf2701` is applied, is **BLOCKED** pending Render dashboard / Supabase inspection.
+- **Production Database (`VERIFIED` via Supabase MCP):**
+  - **Provider:** **Supabase** (`Reddy-vignesh's Org`, project **`twinpath-db`**, ref/ID `minplatrbdpehcwwngrg`, region `ap-southeast-1`, status `ACTIVE_HEALTHY`, Postgres `17.6.1.147`, host `db.minplatrbdpehcwwngrg.supabase.co`).
+  - **Live Usage Evidence:** `latest_refresh_token_at = 2026-12-09 03:58:14+00`, `active_sessions = 8`, `15` users, `15` profiles, `20` active careers, `98` skills, `30` user_skills, `29` otp_verifications, `101` refresh_tokens.
+  - **Render `DATABASE_URL` Link:** `INFERRED` from live activity & `/api/v1/health/ready` (`11.82ms`), awaiting Render MCP/dashboard confirmation of exact Render env var configuration.
+  - **Supabase MCP Access:** `VERIFIED` and functional via installed `supabase` plugin (`supabase_mcp`).
 - **Local Environment (`VERIFIED`):**
   - Root `.env` (`POSTGRES_HOST=postgres`) and `backend/.env` (`POSTGRES_HOST=localhost`) both target local PostgreSQL (`decisiontwin_db`), **not** Supabase.
   - Port `localhost:5432` is currently closed.
