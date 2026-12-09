@@ -1,14 +1,14 @@
 # Session Handover — Decision Twin AI (TwinPath AI)
 
-> **Checkpoint Timestamp:** 2026-12-09 20:00 IST (`+05:30`)
-> **Mode:** Debug / Blocked on External Credential (`ERR-OPEN-007`)
+> **Checkpoint Timestamp:** 2026-12-09 22:32 IST (`+05:30`)
+> **Mode:** Normal Development / Maintenance (`main` is canonical production & development baseline)
 
 ---
 
 ## 1. Current Git & Workspace State (`VERIFIED`)
 
 - **GitHub Repository:** `https://github.com/Reddy-vignesh/TwinPath-AI` (Public)
-  - **`main` (Permanent Primary & Production Branch):** Contains recovered backend fixes (`95ed045` + final `docs/project-memory` update) and full persistent project memory (`AGENTS.md` + 9 `docs/project-memory/*.md`).
+  - **`main` (Permanent Primary & Production Branch):** Hosts deployed runtime `530a875` plus finalized persistent project memory (`AGENTS.md` + 9 `docs/project-memory/*.md`).
   - **`staging` & `project_recovery_audit`:** Retained intact pending explicit owner approval to retire/delete.
   - **GitHub Write Auth:** `VERIFIED` via Windows Git Credential Manager.
 
@@ -17,21 +17,18 @@
 ## 2. Live Production, Render & Supabase State (`VERIFIED` 2026-12-09)
 
 - **Render Production (`twinpath-ai` & `twinpath-backend`):**
-  - `twinpath-ai` (`https://twinpath-ai.onrender.com`): `branch=main`, `autoDeploy=yes`, **LIVE at `f669164`** (`frontend/` unchanged since `f669164`).
-  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=python -m app.server`, `healthCheckPath=/api/v1/health/ready`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`, **LIVE at `95ed045`** (after fixing `alembic/env.py` `asyncpg` numeric URL query parsing via `normalize_asyncpg_engine_args`).
+  - `twinpath-ai` (`https://twinpath-ai.onrender.com`): `branch=main`, `autoDeploy=yes`, **LIVE at `530a875`** (`HTTP 200`).
+  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=python -m app.server`, `healthCheckPath=/api/v1/health/ready`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`, **LIVE at `530a875`** (`database: connected`).
 - **Supabase Production Database (`twinpath-db`, PostgreSQL `17.6.1.147`):**
   - **Alembic & Tables:** `alembic_version = cb0432bf2701`; `auth_limits` (`ix_auth_limits_until`) created; all `19` `public` tables present.
-  - **Security Lockdown:** `anon` and `authenticated` privileges revoked across all `public` tables/sequences/functions + `postgres` `public` default privileges; default-deny RLS enabled on `19/19` tables (`0` `rls_disabled_in_public` security advisor lints); PostgREST REST probes return `HTTP 401` (`42501: permission denied`).
-  - **Data & Backups:** Original user records (`15` users, `15` profiles, `20` careers, `98` skills, `30` user_skills, `101` refresh_tokens, `29` otp_verifications, `0` orphans) preserved untouched. Private `pg_dump` archive retained outside Git (`C:\Users\vighn\TwinPath-Backups\`).
-  - **Live Acceptance & Manual Testing (`VERIFIED`):**
-    - Google Sign-In (`PASSED` manually by owner at `14:09:54Z`) and Guest/Profile/Resume/ML/Simulation/Salary/Comparison/Roadmap E2E (`PASSED`).
-    - **Email OTP Delivery (`FAILED` — External Credential Blocker `ERR-OPEN-007`):**
-      1. Live probe (`14:18:33Z`) confirmed `POST https://api.brevo.com/v3/smtp/email` returns **`401 Unauthorized`** (`503 Email delivery failed. Please retry.`) with current Render `BREVO_API_KEY`.
-      2. Prior manual `14:08–14:11Z` `send-otp` attempts hit the silent ineligible early-return (`exists != (purpose == "password_reset")`) without creating OTP rows or calling Brevo, while `Login.tsx` opened the OTP modal.
-    - Deployed diagnostic + UX hardening (`_clean_secret` trimming, Brevo HTTP response detail logging, ineligible-skip logging, and clearer `Login.tsx` eligibility copy).
+  - **Security Lockdown:** `anon` and `authenticated` privileges revoked across all `public` tables/sequences/functions + `postgres` `public` default privileges; default-deny RLS enabled on `19/19` tables (`0` `rls_disabled_in_public` security advisor lints); PostgREST REST probes return `HTTP 401` (`42501: permission denied`). Private `pg_dump` backup retained outside Git (`C:\Users\vighn\TwinPath-Backups\`).
+- **Live Acceptance & Manual Verification (`VERIFIED`):**
+  - **Brevo OTP & Registration (`PASSED`):** After owner configured a valid `xkeysib-...` key, verified `SMTP_FROM_EMAIL`, and updated Brevo Authorized IPs, live logs confirmed `POST https://api.brevo.com/v3/smtp/email` returned **`HTTP/1.1 201 Created`** (`"Brevo API Email sent successfully"` at `16:51:22Z`, `16:54:41Z`, `16:56:30Z`) and `3` end-to-end user registrations completed (`is_used = true` in `otp_verifications`).
+  - **Google Sign-In & Core E2E (`PASSED`):** Live Google Sign-In (`14:09:54Z`), `/api/v1/health/ready` (`200`), `GET /api/v1/careers` (`200`, `20` items), CORS preflight, and Guest/Profile/Resume/Recommendations/Simulations/Salary/Comparison/Roadmap/Logout/`DELETE /auth/me` all passed.
+  - **Untested Interactive Flow:** Live `password_reset` (`Forgot Password`) UI E2E was not yet triggered in production (`recent_otps` only shows `registration`; the underlying `send_otp` -> Brevo `/v3/smtp/email` transport is verified live and `test_auth.py` covers `reset-password` locally).
 
 ---
 
 ## 3. Exact Next Action
 
-Owner updates `BREVO_API_KEY` (valid Brevo v3 API key `xkeysib-...`) and `SMTP_FROM_EMAIL` (verified Brevo sender) in Render `twinpath-backend` Environment Variables, then re-verify Registration OTP (new permanent email) and Password Reset OTP (existing account email).
+Project recovery is complete. Resume future feature development, bug fixes, or optional `Forgot Password` UI verification directly from `main` using `AGENTS.md` and `docs/project-memory/*`.

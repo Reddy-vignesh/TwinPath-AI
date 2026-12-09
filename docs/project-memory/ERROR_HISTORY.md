@@ -6,14 +6,6 @@
 
 ## Active / Monitored Operational Notes (2026-12-09)
 
-### ERR-OPEN-007 — Production Email OTP Delivery Blocked (`VERIFIED` Root Cause & External Blocker)
-- **Symptom:** Manual production testing confirmed Google Sign-In succeeded, while Email OTP emails were not received.
-- **Verified Root Causes (`VERIFIED` via Render logs & `twinpath-db` evidence on 2026-12-09):**
-  1. **Brevo API `401 Unauthorized`:** Sending a non-intrusive probe to an eligible registration address (`POST /api/v1/auth/send-otp`) triggered `POST https://api.brevo.com/v3/smtp/email` -> **`HTTP/1.1 401 Unauthorized`** (`14:18:33Z`), causing `503 Email delivery failed. Please retry.`. Render's `BREVO_API_KEY` is expired, revoked, mistyped/quoted, or not a Brevo v3 API key (`xkeysib-...`), and `SMTP_FROM_EMAIL` must also match a verified Brevo sender (`noreply@twinpath.com` fallback is unverified).
-  2. **Ineligible account state silent skip + misleading modal text:** All `4` manual `14:08–14:11Z` `send-otp` attempts incremented `auth_limits` (`send`) without inserting `otp_verifications` or calling `send_email` because `exists != (purpose == "password_reset")` returned `200` silently (e.g., attempting Registration with an already-registered/Google email, or Forgot Password with an unknown email), while `Login.tsx` still displayed `"We sent a 6-digit code to ..."`.
-- **Code Mitigation Applied:** `_clean_secret` strips whitespace/quotes from `BREVO_API_KEY` and `SMTP_FROM_EMAIL`, `auth.py` logs Brevo HTTP error bodies and ineligible skip reasons (without PII/secrets), and `Login.tsx` displays accurate eligibility/Spam instructions.
-- **Remaining External Blocker:** Owner must generate/verify a valid Brevo v3 API key + verified sender email (`SMTP_FROM_EMAIL`) in Brevo & Render Dashboard, then re-test live registration & password-reset OTP.
-
 ### ERR-OPEN-003 — Render Free-Tier Cold-Start vs. 30s Frontend Timeout (`VERIFIED`)
 - **Symptom:** Cold-starting free-tier `twinpath-backend` after spin-down can exceed `15s`–`30s` (a prior sleeping probe took >15s and succeeded once awake).
 - **Mitigation Risk:** `frontend/src/api/client.ts` sets `timeout: 30000` (30s); initial page load after spin-down may require retry or warm-up on Render free tier.
@@ -33,6 +25,7 @@
 | **ERR-OPEN-005** | Missing `alembic_version` & `auth_limits` in `twinpath-db` | `twinpath-db` (`17` tables) had `cb0432bf2701` schema columns but no `alembic_version` or `auth_limits` | Backed up `twinpath-db`, tested on PG `17.12`, applied transactional migration creating `alembic_version` (`cb0432bf2701`) and `auth_limits` (`ix_auth_limits_until`) |
 | **ERR-OPEN-006** | RLS disabled & open `anon`/`authenticated` grants on `17` `public` tables | Default Supabase schema grants allowed PostgREST Data API access (`rowsecurity = false`) | Revoked `anon`/`authenticated` privileges on `public` tables/sequences/functions + `postgres` default privileges; enabled default-deny RLS on all `19/19` tables; verified PostgREST returns `401` |
 | **ERR-HIST-006** | `alembic upgrade head` failed on Render (`TypeError: '<' not supported between 'str' and 'int'`) | `DATABASE_URL` passed numeric asyncpg query parameters (such as `?statement_cache_size=0`) as strings; `session.py` overrode `connect_args`, whereas `alembic/env.py` did not | Added `normalize_asyncpg_engine_args` in `backend/app/db/session.py`, wired it into `alembic/env.py` & `session.py`, added unit test in `test_operations.py` (`95ed045`) |
+| **ERR-OPEN-007** | Email OTP delivery failed in production (`401 Unauthorized` & silent ineligible skips) | Legacy `BREVO_API_KEY` returned `Key not found`, fresh key hit Brevo `Authorized IPs` (`401` on `74.220.52.69`), and ineligible `send-otp` attempts skipped dispatch silently while UI opened OTP modal | Deployed `530a875` (`_clean_secret`, Brevo HTTP error detail & skip logging, `Login.tsx` eligibility copy); owner configured valid `xkeysib-...` key, verified `SMTP_FROM_EMAIL`, and updated Brevo Authorized IPs. Verified live Brevo `201 Created` & completed user registrations (`16:51`–`16:56Z`) |
 
 ---
 
