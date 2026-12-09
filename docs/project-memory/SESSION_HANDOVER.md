@@ -1,7 +1,7 @@
 # Session Handover — Decision Twin AI (TwinPath AI)
 
-> **Checkpoint Timestamp:** 2026-12-09 19:35 IST (`+05:30`)
-> **Mode:** Maintenance / Continue (`main` is canonical production & development baseline)
+> **Checkpoint Timestamp:** 2026-12-09 20:00 IST (`+05:30`)
+> **Mode:** Debug / Blocked on External Credential (`ERR-OPEN-007`)
 
 ---
 
@@ -23,12 +23,15 @@
   - **Alembic & Tables:** `alembic_version = cb0432bf2701`; `auth_limits` (`ix_auth_limits_until`) created; all `19` `public` tables present.
   - **Security Lockdown:** `anon` and `authenticated` privileges revoked across all `public` tables/sequences/functions + `postgres` `public` default privileges; default-deny RLS enabled on `19/19` tables (`0` `rls_disabled_in_public` security advisor lints); PostgREST REST probes return `HTTP 401` (`42501: permission denied`).
   - **Data & Backups:** Original user records (`15` users, `15` profiles, `20` careers, `98` skills, `30` user_skills, `101` refresh_tokens, `29` otp_verifications, `0` orphans) preserved untouched. Private `pg_dump` archive retained outside Git (`C:\Users\vighn\TwinPath-Backups\`).
-- **Live Production Acceptance Suite (`VERIFIED`):**
-  - `GET /` (frontend SPA), `/docs` & `/openapi.json` disabled (`404`), `/api/v1/health` (`200`), `/api/v1/health/ready` (`200`), CORS preflight positive (`https://twinpath-ai.onrender.com`) & negative (`https://evil.example.com`), `GET /api/v1/careers` (`200`, `20` items), `GET /api/v1/skills/catalog` (`200`), isolated guest lifecycle (`/auth/guest`, `/auth/me`, `/auth/refresh`, `/profiles`, `/profiles/upload-resume`, `/recommendations`, `/simulations`, `/salary-predictions`, `/career-comparison`, `/learning-roadmap`, `/auth/logout` + post-logout `401`), and `DELETE /api/v1/auth/me` (`200`) all passed with ephemeral test user cleaned up.
-  - **Untested Interactive Flows:** Live registration OTP inbox delivery via Brevo and interactive Google Sign-In OAuth consent in a live user browser (negative validation routes verified `HTTP 422`/`401` without HTTP `500`).
+  - **Live Acceptance & Manual Testing (`VERIFIED`):**
+    - Google Sign-In (`PASSED` manually by owner at `14:09:54Z`) and Guest/Profile/Resume/ML/Simulation/Salary/Comparison/Roadmap E2E (`PASSED`).
+    - **Email OTP Delivery (`FAILED` — External Credential Blocker `ERR-OPEN-007`):**
+      1. Live probe (`14:18:33Z`) confirmed `POST https://api.brevo.com/v3/smtp/email` returns **`401 Unauthorized`** (`503 Email delivery failed. Please retry.`) with current Render `BREVO_API_KEY`.
+      2. Prior manual `14:08–14:11Z` `send-otp` attempts hit the silent ineligible early-return (`exists != (purpose == "password_reset")`) without creating OTP rows or calling Brevo, while `Login.tsx` opened the OTP modal.
+    - Deployed diagnostic + UX hardening (`_clean_secret` trimming, Brevo HTTP response detail logging, ineligible-skip logging, and clearer `Login.tsx` eligibility copy).
 
 ---
 
 ## 3. Exact Next Action
 
-On next `"continue"` or new feature request: read `AGENTS.md`, fetch `origin/main`, optionally verify real-inbox OTP signup / Google OAuth sign-in interactively if desired, or proceed with authorized development tasks directly from `main`.
+Owner updates `BREVO_API_KEY` (valid Brevo v3 API key `xkeysib-...`) and `SMTP_FROM_EMAIL` (verified Brevo sender) in Render `twinpath-backend` Environment Variables, then re-verify Registration OTP (new permanent email) and Password Reset OTP (existing account email).

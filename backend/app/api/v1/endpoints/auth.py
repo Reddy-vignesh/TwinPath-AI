@@ -402,6 +402,15 @@ async def consume_code(session: AsyncSession, email: str, purpose: str, code: st
     await session.execute(delete(AuthLimit).where(AuthLimit.key == key))
 
 
+def _clean_secret(value: str | None) -> str | None:
+    if not value:
+        return None
+    cleaned = value.strip()
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in {'"', "'"}:
+        cleaned = cleaned[1:-1].strip()
+    return cleaned or None
+
+
 def send_email(email_to: str, otp_code: str, purpose: str) -> None:
     """Sends OTP code to the recipient email address via Brevo API or SMTP."""
     import smtplib
@@ -414,7 +423,11 @@ def send_email(email_to: str, otp_code: str, purpose: str) -> None:
 
     settings = get_settings()
 
-    sender_email = settings.smtp_from_email or settings.smtp_user or "noreply@twinpath.com"
+    sender_email = (
+        _clean_secret(settings.smtp_from_email)
+        or _clean_secret(settings.smtp_user)
+        or "noreply@twinpath.com"
+    )
     subject = "TwinPath AI - Your Verification Code"
 
     if purpose == "password_reset":
@@ -429,11 +442,12 @@ def send_email(email_to: str, otp_code: str, purpose: str) -> None:
         )
 
     # 1. Try Brevo API first (Bypasses SMTP port blocking)
-    if settings.brevo_api_key:
+    brevo_api_key = _clean_secret(settings.brevo_api_key)
+    if brevo_api_key:
         url = "https://api.brevo.com/v3/smtp/email"
         headers = {
             "accept": "application/json",
-            "api-key": settings.brevo_api_key,
+            "api-key": brevo_api_key,
             "content-type": "application/json",
         }
         payload = {
@@ -446,11 +460,20 @@ def send_email(email_to: str, otp_code: str, purpose: str) -> None:
         try:
             with httpx.Client() as client:
                 response = client.post(url, headers=headers, json=payload, timeout=15)
-                response.raise_for_status()
-            logger.info("Brevo API Email sent successfully", email=email_to)
+                if not response.is_success:
+                    logger.error(
+                        "Failed to send email via Brevo API",
+                        status_code=response.status_code,
+                        detail=response.text[:300],
+                        sender=sender_email,
+                        email=email_to,
+                    )
+                    response.raise_for_status()
+            logger.info("Brevo API Email sent successfully", email=email_to, sender=sender_email)
             return
         except Exception as e:
-            logger.error("Failed to send email via Brevo API", error=str(e), email=email_to)
+            if not isinstance(e, httpx.HTTPStatusError):
+                logger.error("Failed to send email via Brevo API", error=str(e), email=email_to)
             raise RuntimeError("Email delivery failed") from e
 
     # 2. Fallback to SMTP if no Brevo API key is provided
@@ -498,10 +521,18 @@ async def send_otp(
         raise BadRequestException(message="Please use a permanent email address.")
     response = success_response(data=None, message="If eligible, you will receive a code.")
     settings = get_settings()
-    if not (settings.brevo_api_key or (settings.smtp_user and settings.smtp_password)):
+    if not (
+        _clean_secret(settings.brevo_api_key)
+        or (_clean_secret(settings.smtp_user) and _clean_secret(settings.smtp_password))
+    ):
         raise ServiceUnavailableException(message="Email verification is unavailable.")
     exists = await UserRepository(session).email_exists(email)
     if exists != (purpose == "password_reset"):
+        logger.info(
+            "OTP dispatch skipped for ineligible account state",
+            purpose=purpose,
+            reason="already_registered" if exists else "account_not_found",
+        )
         return response
     code = f"{secrets.randbelow(1000000):06d}"
     # Serialize resends for the same mailbox across workers.

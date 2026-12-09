@@ -186,3 +186,61 @@ async def test_feedback_rejects_revoked_credentials(client):
         "/api/v1/feedback", json={"message": "hello"}, headers=bearer(guest)
     )
     assert result.status_code == 401
+
+
+async def test_send_otp_skips_ineligible_state_without_dispatch(client, mailbox):
+    missing_reset = await client.post(
+        BASE + "send-otp", json={"email": EMAIL, "purpose": "password_reset"}
+    )
+    assert missing_reset.status_code == 200 and mailbox == []
+    await signup(client, mailbox)
+    mailbox.clear()
+    duplicate_reg = await client.post(
+        BASE + "send-otp", json={"email": EMAIL, "purpose": "registration"}
+    )
+    assert duplicate_reg.status_code == 200 and mailbox == []
+
+
+def test_send_email_strips_brevo_key_and_handles_http_errors(monkeypatch):
+    import httpx
+
+    captured = {}
+
+    class StubResponse:
+        def __init__(self, status_code: int, text: str) -> None:
+            self.status_code = status_code
+            self.text = text
+            self.is_success = 200 <= status_code < 300
+            self.request = httpx.Request("POST", "https://api.brevo.com/v3/smtp/email")
+
+        def raise_for_status(self) -> None:
+            if not self.is_success:
+                raise httpx.HTTPStatusError(
+                    "error",
+                    request=self.request,
+                    response=httpx.Response(self.status_code, request=self.request),
+                )
+
+    class StubClient:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, headers=None, json=None, timeout=15):
+            captured["headers"] = headers
+            captured["json"] = json
+            return StubResponse(captured.get("status", 201), captured.get("body", "{}"))
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "brevo_api_key", ' "xkeysib-test-token"\n')
+    monkeypatch.setattr(settings, "smtp_from_email", " sender@gmail.com ")
+    monkeypatch.setattr(httpx, "Client", StubClient)
+    auth.send_email("student@gmail.com", "123456", "registration")
+    assert captured["headers"]["api-key"] == "xkeysib-test-token"
+    assert captured["json"]["sender"]["email"] == "sender@gmail.com"
+    captured["status"] = 401
+    captured["body"] = '{"code":"unauthorized","message":"Key not found"}'
+    with pytest.raises(RuntimeError, match="Email delivery failed"):
+        auth.send_email("student@gmail.com", "123456", "registration")

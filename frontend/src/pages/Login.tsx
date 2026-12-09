@@ -70,7 +70,7 @@ export default function Login() {
       await apiClient.post('/auth/send-otp', { email: forgotEmail, purpose: 'password_reset' });
       setOtpCode('');
       setActiveModal('forgot_otp');
-      setForgotSuccessMessage(`Verification code sent to ${forgotEmail}. Please check your email.`);
+      setForgotSuccessMessage(`If an account exists for ${forgotEmail}, a verification code has been sent. Check Inbox and Spam.`);
     } catch (err: any) {
       setError(err.response?.data?.message || err.response?.data?.detail || 'Failed to send reset code.');
     } finally {
@@ -622,7 +622,7 @@ export default function Login() {
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(9, 13, 22, 0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
           <div className="card" style={{ width: '400px', border: '1px solid var(--accent-blue)', textAlign: 'center' }}>
             <h3 style={{ color: 'var(--accent-blue)', marginBottom: '1rem' }}>Enter Verification Code</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.9rem' }}>We sent a 6-digit code to <strong>{email}</strong>.</p>
+            <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.9rem' }}>If <strong>{email}</strong> is eligible for a new account, we sent a 6-digit code. Check Inbox and Spam, or cancel and Sign In if you already have an account.</p>
             <form onSubmit={handleVerifyOTP}>
               <input type="text" required maxLength={6} style={{ width: '100%', padding: '1rem', background: 'rgba(15, 23, 42, 0.5)', border: '1px solid var(--accent-blue)', color: 'white', fontSize: '1.5rem', letterSpacing: '8px', textAlign: 'center', borderRadius: '8px', outline: 'none', marginBottom: '1.5rem' }} value={otpCode} onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))} placeholder="000000" />
               <div style={{ display: 'flex', gap: '1rem' }}>
@@ -684,7 +684,7 @@ export default function Login() {
           <div className="card" style={{ width: '440px', border: '1px solid var(--accent-blue)', textAlign: 'center' }}>
             <h3 style={{ color: 'var(--accent-blue)', marginBottom: '0.5rem' }}>Set New Password</h3>
             <p style={{ color: 'var(--text-secondary)', marginBottom: '1.25rem', fontSize: '0.875rem' }}>
-              Enter the 6-digit code sent to <strong>{forgotEmail}</strong> and your new password.
+              If an account exists for <strong>{forgotEmail}</strong>, enter the 6-digit code (check Inbox and Spam) and choose your new password.
             </p>
             <form onSubmit={handleResetPassword}>
               <div style={{ marginBottom: '1rem' }}>

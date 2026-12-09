@@ -6,6 +6,14 @@
 
 ## Active / Monitored Operational Notes (2026-12-09)
 
+### ERR-OPEN-007 — Production Email OTP Delivery Blocked (`VERIFIED` Root Cause & External Blocker)
+- **Symptom:** Manual production testing confirmed Google Sign-In succeeded, while Email OTP emails were not received.
+- **Verified Root Causes (`VERIFIED` via Render logs & `twinpath-db` evidence on 2026-12-09):**
+  1. **Brevo API `401 Unauthorized`:** Sending a non-intrusive probe to an eligible registration address (`POST /api/v1/auth/send-otp`) triggered `POST https://api.brevo.com/v3/smtp/email` -> **`HTTP/1.1 401 Unauthorized`** (`14:18:33Z`), causing `503 Email delivery failed. Please retry.`. Render's `BREVO_API_KEY` is expired, revoked, mistyped/quoted, or not a Brevo v3 API key (`xkeysib-...`), and `SMTP_FROM_EMAIL` must also match a verified Brevo sender (`noreply@twinpath.com` fallback is unverified).
+  2. **Ineligible account state silent skip + misleading modal text:** All `4` manual `14:08–14:11Z` `send-otp` attempts incremented `auth_limits` (`send`) without inserting `otp_verifications` or calling `send_email` because `exists != (purpose == "password_reset")` returned `200` silently (e.g., attempting Registration with an already-registered/Google email, or Forgot Password with an unknown email), while `Login.tsx` still displayed `"We sent a 6-digit code to ..."`.
+- **Code Mitigation Applied:** `_clean_secret` strips whitespace/quotes from `BREVO_API_KEY` and `SMTP_FROM_EMAIL`, `auth.py` logs Brevo HTTP error bodies and ineligible skip reasons (without PII/secrets), and `Login.tsx` displays accurate eligibility/Spam instructions.
+- **Remaining External Blocker:** Owner must generate/verify a valid Brevo v3 API key + verified sender email (`SMTP_FROM_EMAIL`) in Brevo & Render Dashboard, then re-test live registration & password-reset OTP.
+
 ### ERR-OPEN-003 — Render Free-Tier Cold-Start vs. 30s Frontend Timeout (`VERIFIED`)
 - **Symptom:** Cold-starting free-tier `twinpath-backend` after spin-down can exceed `15s`–`30s` (a prior sleeping probe took >15s and succeeded once awake).
 - **Mitigation Risk:** `frontend/src/api/client.ts` sets `timeout: 30000` (30s); initial page load after spin-down may require retry or warm-up on Render free tier.
