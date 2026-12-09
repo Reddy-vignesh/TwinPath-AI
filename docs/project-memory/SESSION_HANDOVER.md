@@ -9,46 +9,34 @@
 
 - **GitHub Repository:** `https://github.com/Reddy-vignesh/TwinPath-AI` (Public)
   - `origin/main`: `f669164` (`PR #1` merged `staging -> main` on `2026-12-09T08:00:03Z`)
-  - `origin/staging`: `f669164`
-  - `origin/project_recovery_audit`: `69e9b38` (PR #2 `project_recovery_audit -> staging`, CI Run `48284545922` passed; merge intentionally held until Render branch settings are verified).
-  - **GitHub Write Auth:** `VERIFIED` via Windows Git Credential Manager (`username=Reddy-vignesh`).
-- **Worktrees on Disk:**
-  - Active recovery worktree: `C:\Users\vighn\.gemini\antigravity\worktrees\Decision Ai Twin\project_recovery_audit` (branch `project_recovery_audit`).
-  - Main repo: `C:\Users\vighn\Documents\mine\Decision Ai Twin` (branch `staging` at `f669164`, contains untracked `PROJECT_MEMORY.md` preserved untouched).
-  - Fork worktree: `C:\Users\vighn\.gemini\antigravity\worktrees\Decision Ai Twin\Decision-Ai-Twin-fork-20261209-1316-b51a8ad9` (contains untracked `PROJECT_MEMORY.md`).
+  - `origin/staging`: `4754efa` (`PR #2` merged `project_recovery_audit -> staging`; all 10 memory files verified on `staging`)
+  - `project_recovery_audit`: synced to `4754efa` (updating docs with Render MCP findings before committing/pushing to `staging`).
+  - **GitHub Write Auth:** `VERIFIED` via Windows Git Credential Manager.
 
 ---
 
-## 2. Live Production, Supabase & Local Verification Summary (`VERIFIED`)
+## 2. Live Production, Render & Supabase Verification Summary (`VERIFIED`)
 
-- **Production Frontend (`https://twinpath-ai.onrender.com`):** HTTP `200`, serving `f669164` bundle (`index-DgyCEST8.js`).
-- **Production Backend (`https://twinpath-backend.onrender.com`):**
-  - `/api/v1/health`: HTTP `200` (after free-tier cold start).
-  - `/api/v1/health/ready`: HTTP `200`, `database: connected (11.82ms)` — **returns pre-`f669164` (`820edfc`) JSON shape**; `OPTIONS` reports `x-render-origin-server: uvicorn`.
-  - `GET /api/v1/careers`: **HTTP `500` Internal Server Error** (caused by `820edfc` ORM querying removed `education_level_min` column against updated Supabase `careers` schema).
-  - `GET /api/v1/skills`: HTTP `401` (`Authentication required`).
-- **Supabase Production Database (`twinpath-db`, ref `minplatrbdpehcwwngrg`, Postgres `17.6.1.147`):**
-  - **Supabase MCP:** `VERIFIED` and connected.
-  - **Schema & Integrity:** `17` tables present (`15` users, `15` profiles, `20` active careers, `98` skills, `0` orphan FKs), `latest_refresh_token_at = 2026-12-09 03:58:14+00`.
-  - **Migration Gap:** `alembic_version` and `auth_limits` are **missing** (`cb0432bf2701` columns & `feedback_reports` already exist). Blind `alembic upgrade head` would fail on `86d7e0c72ed9`.
-  - **Security Advisory:** RLS is disabled on all `17` `public` tables.
-- **Staging Blueprint (`render.yaml`):** Not provisioned (`twinpath-backend-staging` returns `404`, `twinpath-ai-staging` DNS unresolved).
-- **Local Checks (at `f669164`):** Backend `71/71` pytest, `ruff` `0`, `black` `0`, `mypy` `0` (95 files); Frontend `3/3` `node --test`, `oxlint` `0`, `tsc` `0`; Local Postgres (`localhost:5432`) closed.
+- **Render MCP:** **Connected & Operational** (`My Workspace` `tea-d9i80od8nd3s739ehfo0`, 0 Render Postgres instances).
+  - `twinpath-ai` (`srv-d9i8urvaqgkc739n7csg`): `branch=main`, `autoDeploy=yes`, **LIVE at `f669164`**.
+  - `twinpath-backend` (`srv-d9i8puvaqgkc739mvtq0`): `branch=main`, `autoDeploy=yes`, `startCommand=gunicorn app.main:app -w 2 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:$PORT`, `healthCheckPath=""`, **LIVE at `182e56b`**. Latest `f669164` deploy (`dep-dccgl0uk1f9s73adr5l0`) **`update_failed`** (`ValidationError: Credentialed CORS requires explicit origins` — `CORS_ORIGINS` contains `*`).
+  - Render `list_environment_variables` returned `forbidden` on current key/scope.
+- **Production `GET /api/v1/careers` HTTP `500`:** **Root Cause Confirmed** in Render logs (`UndefinedColumnError: column careers.education_level_min does not exist` because `182e56b` queries `education_level_min` while `twinpath-db` already has `cb0432bf2701` columns).
+- **Supabase `twinpath-db` (`minplatrbdpehcwwngrg`, Postgres `17.6.1.147`):**
+  - Full 17-table schema/index/FK validation against `f669164` ORM passed (`0` missing indexes, `0` FK diffs, `0` orphans; only missing `auth_limits` & `alembic_version`, and `careers.market_demand` `varchar(20)` vs `50`).
+  - Isolated migration test (`stamp 4c63d255c171` -> `upgrade head` x2) succeeded cleanly (`19` tables, `cb0432bf2701`, preserved sample rows, `0` FK errors).
+  - Security: `anon`/`authenticated` have `ALL` grants on all `17` `public` tables with `rowsecurity=false`; `postgres` has `rolbypassrls=true`.
 
 ---
 
 ## 3. Current Blockers
 
-1. **Render MCP / Dashboard Access (`BLOCKED`):**
-   - `C:\Users\vighn\.gemini\config\mcp_config.json` is still `0` bytes and no `render` MCP server is loaded in Antigravity (`~/.gemini/antigravity/mcp/` contains only `chrome_devtools` and `supabase_mcp`).
-   - Chrome remote debugging (`DevToolsActivePort`) also remains disabled.
-   - Because Render config/logs cannot be inspected yet, `twinpath-backend` branch, start command, deploy logs, env vars, and whether `staging` triggers Render deploys remain unverified.
+1. **Owner Approval Required** before executing production DB backup/migration (`auth_limits` + `alembic_version`), Supabase PostgREST security remediation (`REVOKE` + `ENABLE ROW LEVEL SECURITY`), Render env/startCommand/healthCheckPath updates, and production `f669164` redeploy.
+2. **Render Env Var Readout (`list_environment_variables` `forbidden`):** Owner must verify in Render Dashboard that `BREVO_API_KEY` (or `SMTP_*`), `JWT_SECRET_KEY` (non-default), `DATABASE_URL` (`postgresql+asyncpg://...`), and `GOOGLE_CLIENT_ID` are set properly before redeploy.
+3. **Backup Verification:** Supabase MCP cannot check backup/PITR status (`list_branches` empty); owner must verify/export backup in Supabase Dashboard (`twinpath-db -> Database -> Backups`) before DB changes.
 
 ---
 
 ## 4. Exact Next Action
 
-1. Owner fixes/reloads `render` in `C:\Users\vighn\.gemini\config\mcp_config.json` (or enables Chrome remote debugging).
-2. Agent inspects `twinpath-backend` & `twinpath-ai` on Render (read-only: branches, auto-deploy, start command, deploy logs, env var names).
-3. Once `staging` branch safety is confirmed, merge PR #2 (`project_recovery_audit -> staging`).
-4. Obtain owner approval on the Supabase backup + Alembic alignment (`auth_limits` + `alembic_version` stamp to `cb0432bf2701`) + Render backend `f669164` recovery deployment plan, then execute and run full production E2E verification.
+Await owner's verification of Supabase backup + Render secret env vars (`BREVO_API_KEY`/`SMTP_*`, `JWT_SECRET_KEY`, `DATABASE_URL`) and explicit approval of the Production Recovery Plan, then execute recovery in sequence.

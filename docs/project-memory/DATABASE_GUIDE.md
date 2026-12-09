@@ -58,15 +58,16 @@
 
 ## 5. Production Supabase (`twinpath-db`, `minplatrbdpehcwwngrg`) State (`VERIFIED` 2026-12-09)
 
-- **Engine:** PostgreSQL `17.6.1.147` (`ap-southeast-1`, `ACTIVE_HEALTHY`).
+- **Engine:** PostgreSQL `17.6.1.147` (`ap-southeast-1`, `ACTIVE_HEALTHY`, project URL `https://minplatrbdpehcwwngrg.supabase.co`).
 - **Tables Present (`17`):** `users` (`15`), `student_profiles` (`15`), `careers` (`20`), `skills` (`98`), `user_skills` (`30`), `interests`, `user_interests`, `academic_records`, `course_grades`, `certifications`, `projects`, `psychometric_assessments`, `refresh_tokens` (`101`), `otp_verifications` (`29`), `feedback_reports` (`0`), `audit_logs`, `behavior_events`.
-- **Foreign-Key Integrity:** **`0` orphan rows** verified across `student_profiles`, `user_skills`, `user_interests`, `refresh_tokens`, `academic_records`, `course_grades`, `certifications`, `projects`, and `feedback_reports`.
-- **Alembic Migration Drift (`CRITICAL`):**
-  - **`alembic_version` table DOES NOT EXIST** (`has_alembic_version = false`).
-  - **`auth_limits` table DOES NOT EXIST** (`has_auth_limits = false`, missing from `da28e013adc1`).
-  - However, all `cb0432bf2701` columns (`careers.{short_description, job_outlook, required_education}`, `student_profiles.coding_profiles`, `user_skills.application_contexts`) and `feedback_reports` **ALREADY EXIST** (and `careers.education_level_min` is absent).
-  - **Implication:** Running `alembic upgrade head` blindly on `twinpath-db` will crash in `86d7e0c72ed9` (`DuplicateTableError` on `audit_logs`). Recovery requires backing up `twinpath-db`, safely aligning `auth_limits` + stamping/upgrading `alembic_version` to `cb0432bf2701` (`da28e013adc1` -> `cb0432bf2701`).
-- **Security Advisory (`CRITICAL`):** Supabase `get_advisors(security)` reports **RLS disabled (`rowsecurity = false`) on all `17` `public` tables**, exposing them via Supabase PostgREST to `anon`/`authenticated` keys if exposed. Do not blindly enable RLS without explicit policies/access plan.
+- **Full Schema & Constraint Validation (`VERIFIED`):**
+  - Diffed all `18` ORM tables, columns, nullability, varchar lengths, indexes, and foreign-key `ON DELETE` rules against `f669164` SQLAlchemy metadata.
+  - **Result:** Missing table = `auth_limits` (`da28e013adc1`) and `alembic_version`; `careers.market_demand` is `varchar(20)` in DB vs `String(50)` in ORM (safe for current values); **0 missing indexes**, **0 FK constraint/delete-rule discrepancies**, **0 orphan FK rows**.
+- **Isolated Migration Test (`VERIFIED`):** Tested `alembic stamp 4c63d255c171` → `alembic upgrade head` (×2 idempotency) on a 17-table replica DB with sample rows; reached `cb0432bf2701` (`19` tables including `auth_limits`), `0` FK errors, all sample rows preserved.
+- **Security Posture (`VERIFIED`):**
+  - `PostgREST 14.5` is active; `anon` and `authenticated` currently have `SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER` on all `17` `public` tables with `rowsecurity = false`.
+  - `postgres` role (used by FastAPI/Alembic) has `rolbypassrls = true`, while `anon`/`authenticated` have `rolbypassrls = false`. Revoking `anon`/`authenticated` `public` privileges + enabling RLS (default-deny, no permissive public policies) secures PostgREST without affecting FastAPI.
+- **Backup Status (`UNKNOWN` via MCP):** `list_branches` returned `[]`; automated Supabase backup/PITR availability is not visible via MCP and must be verified/exported in Supabase Dashboard (`Database -> Backups`) before production DDL.
 - **Catalog Note:** `Startup Founder / Entrepreneur` has `salary_range_low=0, median_salary_usd=0, salary_range_high=500000` (intentionally treated as `unavailable` by `SalaryPredictor`).
 
 ---
@@ -80,7 +81,7 @@ In `C:\Users\vighn\Documents\mine\Decision Ai Twin\backend\`:
 
 ---
 
-## 6. Production Database Safety Rules
+## 7. Production Database Safety Rules
 
 - **NEVER** run `alembic downgrade`, `DROP TABLE`, `TRUNCATE`, or `repair_sqlite.py` against production data.
 - Before applying migrations to production:

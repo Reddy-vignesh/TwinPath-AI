@@ -51,19 +51,23 @@ flowchart TB
 
 ---
 
-## 3. Render Services
+## 3. Render Services (`VERIFIED` via Render MCP)
 
-### Production Services (Observed via Live HTTP Probes)
+- **Workspace:** `My Workspace` (`tea-d9i80od8nd3s739ehfo0`), project `My project` (`prj-d9i82nrtqb8s738h74u0`), **0** Render Postgres instances (`list_postgres_instances` empty), **0** synced Blueprints.
 
-| Service | Hostname | Observed State (`VERIFIED`) | Unresolved Details (`BLOCKED`) |
-|---|---|---|---|
-| **Frontend** | `https://twinpath-ai.onrender.com` | HTTP `200`; serves `index-DgyCEST8.js` built from `f669164` (`"Session changed; response discarded"`), pointing to `twinpath-backend.onrender.com/api/v1` | Service ID, Render branch, build command, env var values |
-| **Backend** | `https://twinpath-backend.onrender.com` | Cold-starts on free tier (>15s initial sleep, responds <65s). `/api/v1/health` = `200`; `/api/v1/health/ready` = `200` with **pre-`f669164` (`820edfc`) JSON shape**; `OPTIONS /api/v1/careers` reports `x-render-origin-server: uvicorn` and `access-control-allow-origin: https://twinpath-ai.onrender.com`; `GET /api/v1/careers` returns **HTTP `500`**; `GET /api/v1/skills` returns `401` | Service ID, deployed commit hash in Render records, connected branch, auto-deploy flag, start command, deploy logs, env var names |
+### Production Services
+
+| Service | Service ID | Branch & Auto-Deploy | Build / Start / Root | Live Commit & Status (`VERIFIED`) |
+|---|---|---|---|---|
+| **Frontend (`twinpath-ai`)** | `srv-d9i8urvaqgkc739n7csg` (`static_site`) | `main`, `autoDeploy: yes` | `rootDir: frontend`, `npm install; npm run build`, `dist` | **`f669164`** (`dep-dccgl0uk1f9s73adr5hg`, `live` 2026-12-09T08:00:51Z) |
+| **Backend (`twinpath-backend`)** | `srv-d9i8puvaqgkc739mvtq0` (`web_service`, `free`, `singapore`) | `main`, `autoDeploy: yes` | `rootDir: backend`, `pip install -r requirements.txt`, **`gunicorn app.main:app -w 2 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:$PORT`**, `healthCheckPath: ""` | **`182e56b`** (`dep-daqjorh45ssc73dk4ih0`, `live` 2026-09-24T15:11:27Z). Latest `f669164` deploy (`dep-dccgl0uk1f9s73adr5l0`) **`update_failed`** (`nonZeroExit: 1` at 08:02:30Z: `Credentialed CORS requires explicit origins`). |
+
+- **Environment Variable Inspection (`BLOCKED`):** Render MCP `list_environment_variables` returned `forbidden`; startup failure log confirms `APP_ENV=production` and `CORS_ORIGINS` contains `*`. Exact values/presence of `BREVO_API_KEY`, `SMTP_*`, `GOOGLE_CLIENT_ID`, and `VITE_API_URL` require owner confirmation in Render Dashboard.
+- **Branch Safety (`VERIFIED`):** Both Render services track **`main`**. Merging into **`staging`** does **not** trigger Render production deployments.
 
 ### Render Access & MCP Compatibility (`VERIFIED`)
-- **Official Render MCP Endpoint:** `https://mcp.render.com/mcp` (Streamable HTTP).
-- **Antigravity Compatibility Finding:** `https://mcp.render.com/.well-known/oauth-protected-resource` points to `https://api.render.com`, whose `/.well-known/oauth-authorization-server` metadata advertises PKCE `S256` but omits both `registration_endpoint` (DCR) and `client_id_metadata_document_supported` (CIMD). Therefore, Antigravity cannot auto-register an OAuth client; Render MCP in Antigravity (`~/.gemini/config/mcp_config.json`) requires configuring `serverUrl: "https://mcp.render.com/mcp"` with a `headers.Authorization` (`Bearer <RENDER_API_KEY>`) added locally by the owner (never pasted in chat).
-- **Browser Fallback:** Chrome DevTools connection to `https://dashboard.render.com` requires enabling `chrome://inspect/#remote-debugging` in running Chrome (`DevToolsActivePort`).
+- **Render MCP:** Connected & operational (`https://mcp.render.com/mcp` via `~/.gemini/config/mcp_config.json`, Bearer API key). Supported read/ops tools work (`list_services`, `get_service`, `list_deploys`, `list_events`, `list_logs`), except `list_environment_variables` returns `forbidden` on current key/scope.
+- **Browser Fallback:** Chrome DevTools connection to `https://dashboard.render.com` requires `chrome://inspect/#remote-debugging` (`DevToolsActivePort`).
 
 ### Staging Blueprint (`render.yaml` — `VERIFIED` in repo, **NOT PROVISIONED**)
 

@@ -6,19 +6,21 @@
 
 ## Active / Open Incidents (2026-12-09)
 
-### ERR-OPEN-001 — Production Frontend/Backend Version Split (`VERIFIED`)
-- **Symptom:** `https://twinpath-ai.onrender.com` serves `f669164` (`index-DgyCEST8.js` with Stage 7 `sessionState` logic), while `https://twinpath-backend.onrender.com` still serves pre-`f669164` behavior (`/api/v1/health/ready` returns the `820edfc` JSON payload with `backups`/`cache`/`ml_models`, and `OPTIONS` returns `x-render-origin-server: uvicorn` rather than `gunicorn`).
-- **Impact:** Contract mismatch on auth flows (e.g., `f669164` frontend requires 6-digit `otp_code` directly in `POST /api/v1/auth/register` and removed standalone OTP verification route) and missing Stage 2–8 security/API fixes in production.
-- **Root Cause:** `UNKNOWN` / `BLOCKED` pending Render dashboard inspection (possible failed auto-deploy on `main` after PR #1, disabled auto-deploy, different Render branch, or missing required prod env var / failing `alembic upgrade head`).
-- **Next Step:** Inspect `twinpath-backend` service settings, deploy events, and failed deploy logs in Render Dashboard before redeploying.
+### ERR-OPEN-001 — Production Frontend/Backend Version Split (`VERIFIED` Root Cause)
+- **Symptom:** `https://twinpath-ai.onrender.com` serves `f669164` (`dep-dccgl0uk1f9s73adr5hg`, live), while `https://twinpath-backend.onrender.com` still serves `182e56b` (`dep-daqjorh45ssc73dk4ih0`, deployed 2026-09-24).
+- **Verified Root Cause (`VERIFIED` via Render deploy `dep-dccgl0uk1f9s73adr5l0` logs):**
+  - When PR #1 merged `f669164` into `main` on `2026-12-09T08:00:03Z`, Render built `f669164` cleanly (`08:01:29Z`), then crashed on startup (`08:02:23Z`, `nonZeroExit: 1`) with:
+    `pydantic_core._pydantic_core.ValidationError: Value error, Credentialed CORS requires explicit origins.`
+  - Render's `CORS_ORIGINS` env var on `twinpath-backend` contains wildcard `*`, which `f669164`'s `config.py` rejects (`*` forbidden with credentialed CORS). Render therefore kept `182e56b` live.
+  - Additionally, `twinpath-backend` still has `startCommand = gunicorn app.main:app -w 2 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:$PORT` and `healthCheckPath = ""`, rather than `python -m app.server` (1 worker + `alembic upgrade head`) and `/api/v1/health/ready`.
+- **Next Step:** After owner approves recovery plan, replace `CORS_ORIGINS` on Render with exact origins (`https://twinpath-ai.onrender.com`), align `twinpath-db` Alembic state (`ERR-OPEN-005`), update `startCommand` to `python -m app.server` & `healthCheckPath` to `/api/v1/health/ready`, and redeploy.
 
 ### ERR-OPEN-002 — Production `GET /api/v1/careers` Returns HTTP 500 (`VERIFIED` Root Cause)
-- **Symptom:** `GET https://twinpath-backend.onrender.com/api/v1/careers` and `/api/v1/careers?limit=3` return HTTP `500` (`{"success":false,"message":"An internal server error occurred.","errors":[]}`).
-- **Verified Root Cause (`VERIFIED` via Supabase schema + `820edfc` code):**
-  - `twinpath-backend.onrender.com` is still running pre-`f669164` (`820edfc`) code, where `Career` ORM model (`app/models/career.py`) selects `careers.education_level_min` (`String(100)`) and lacks `short_description`/`job_outlook`/`required_education`.
-  - Meanwhile, production Supabase `twinpath-db` (`public.careers`) already has `short_description`, `job_outlook`, and `required_education`, and does **not** have `education_level_min`.
-  - Consequently, `820edfc`'s ORM `SELECT` on `careers` fails in PostgreSQL (`column careers.education_level_min does not exist`).
-- **Next Step:** Align `twinpath-backend` with `f669164` after safely resolving `ERR-OPEN-005` (`alembic_version` & `auth_limits`) and inspecting Render logs/env vars.
+- **Symptom:** `GET https://twinpath-backend.onrender.com/api/v1/careers` returns HTTP `500`.
+- **Verified Root Cause (`VERIFIED` via Render runtime log `2026-12-09T10:05:26Z`):**
+  `sqlalchemy.exc.ProgrammingError: <class 'asyncpg.exceptions.UndefinedColumnError'>: column careers.education_level_min does not exist`
+  (`182e56b` `Career` ORM queries `education_level_min`, whereas `twinpath-db` already has `required_education`, `short_description`, `job_outlook`).
+- **Next Step:** Resolved automatically once `twinpath-backend` deploys `f669164` after `ERR-OPEN-001` & `ERR-OPEN-005` fixes.
 
 ### ERR-OPEN-005 — Missing `alembic_version` & `auth_limits` in Production `twinpath-db` (`VERIFIED`)
 - **Symptom:** Supabase `twinpath-db` (`minplatrbdpehcwwngrg`) has `17` tables (including `cb0432bf2701` columns and `feedback_reports`), but `has_alembic_version = false` and `has_auth_limits = false`.
