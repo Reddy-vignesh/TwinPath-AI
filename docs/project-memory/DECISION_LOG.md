@@ -1,0 +1,35 @@
+# Decision Log — Decision Twin AI (TwinPath AI)
+
+> Records verified architectural, security, ML, database, and operational decisions so future sessions do not re-litigate or break them.
+
+---
+
+## DL-001 — In-Memory Dynamic FAISS Career Index (Stage 4)
+- **Decision:** Build the FAISS `IndexFlatIP` index dynamically in memory from active `careers` DB rows, detecting catalog mutations via SHA-256 signature (`recommendation_service.py`), rather than loading static `.faiss`/`.npy` files from `backend/ml_models/`.
+- **Rationale:** Prevents stale vector indexes and missing-career drift when catalog rows or seeding change.
+- **Implication:** Retains a lightweight DB query per request for signature verification; legacy `.faiss`/`.npy` binary artifacts were removed in `f669164`.
+
+## DL-002 — Heuristic Ranking & Uncalibrated Annual USD Salary Bands (Stages 4–5)
+- **Decision:** Rank recommendations via `0.7 * skill_gap.match_score + 0.3 * max(0, cosine_similarity)`. Estimate salaries strictly in annual USD using catalog `[salary_range_low, median_salary_usd, salary_range_high]` with neutral `0.5` scores for missing evidence and explicit `"unavailable"` responses for invalid ranges.
+- **Rationale:** Removes fabricated 5-year salary projections, invalid INR conversions, and misleading "probability" framing without real calibration datasets.
+- **Implication:** `xgboost` and `scikit-learn` remain in `requirements.txt` unused at runtime until a calibrated training pipeline is explicitly built.
+
+## DL-003 — Review-Only PDF Resume Parsing (Stage 6)
+- **Decision:** `POST /api/v1/profiles/upload-resume` parses text PDFs (`<=10 MB`, `<=20` pages, `<=200k` chars) in a worker thread and returns suggestions for user review without auto-writing skills; duplicate skill additions return HTTP `409`.
+- **Rationale:** Prevents unverified extracted tokens from silently polluting a user's profile at arbitrary proficiency levels.
+
+## DL-004 — HttpOnly Refresh Cookies + In-Memory Access Tokens + Session Epoch Guard (Stages 2 & 7)
+- **Decision:** Store access tokens only in Zustand memory (`authStore.ts`), deliver refresh tokens via `HttpOnly` cookies (`path=/api/v1/auth`, `samesite="none"` in production), serialize refresh calls with `navigator.locks`, and discard stale in-flight Axios responses when `sessionEpoch()` increments.
+- **Rationale:** Eliminates `localStorage` token exposure and cross-account data bleed during fast account/guest switching.
+
+## DL-005 — Fail-Closed Database Startup & Copy-Only SQLite Repair (Stages 1 & 3)
+- **Decision:** Disallow SQLite fallback outside explicit `APP_ENV=development` + `ALLOW_SQLITE_FALLBACK=true`. Repair legacy SQLite databases only by creating a separate repaired copy (`repair_sqlite.py`).
+- **Rationale:** Prevents production from silently booting against an ephemeral empty SQLite file and preserves original local data (`decisiontwin.db`).
+
+## DL-006 — Migration-First Gunicorn Entrypoint (`app.server`) (Stage 8)
+- **Decision:** Start container/Render web services via `python -m app.server`, which runs `alembic upgrade head` once before replacing the process with Gunicorn (`UvicornWorker`, default `1` worker).
+- **Rationale:** Ensures schema migrations and single-worker in-memory rate limiter/cache state stay consistent unless multi-worker coordination is deliberately configured.
+
+## DL-007 — Permanent Documentation Structure & Recovery Reconciliation (2026-12-09)
+- **Decision:** Establish `AGENTS.md` + `docs/project-memory/*.md` as the canonical persistent memory inside Git, preserving useful context from untracked `PROJECT_MEMORY.md`, `STAGING_HANDOFF.md`, and `README.md` while correcting `PROJECT_MEMORY.md`'s outdated claim that `main` remained at `820edfc`.
+- **Rationale:** Prevents context loss across sessions while ensuring Git/Render reality overrides stale handoff notes.
