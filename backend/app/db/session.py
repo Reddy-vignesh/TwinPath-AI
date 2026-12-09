@@ -37,6 +37,34 @@ _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
 
 
+_ASYNCPG_QUERY_PARSERS: tuple[tuple[str, type[int] | type[float]], ...] = (
+    ("statement_cache_size", int),
+    ("max_cached_statement_lifetime", int),
+    ("max_cacheable_statement_size", int),
+    ("timeout", float),
+    ("command_timeout", float),
+)
+
+
+def normalize_asyncpg_engine_args(dsn_or_url: str | URL) -> tuple[URL, dict[str, Any]]:
+    """Coerce numeric asyncpg URL query parameters and keep PgBouncer defaults."""
+    url = make_url(dsn_or_url) if isinstance(dsn_or_url, str) else dsn_or_url
+    if url.get_backend_name() == "sqlite":
+        return url, {}
+
+    query = dict(url.query)
+    connect_args: dict[str, Any] = {}
+    for key, parser in _ASYNCPG_QUERY_PARSERS:
+        if key in query:
+            raw = query.pop(key)
+            value = raw[0] if isinstance(raw, (tuple, list)) else raw
+            connect_args[key] = parser(value)
+
+    # Required for the Supabase transaction pooler (PgBouncer).
+    connect_args.setdefault("statement_cache_size", 0)
+    return url.set(query=query), connect_args
+
+
 def sqlite_engine(url: str | URL, **options: Any) -> AsyncEngine:
     engine = create_async_engine(url, **options)
 
@@ -64,7 +92,7 @@ def get_engine() -> AsyncEngine:
 
     if _engine is None:
         settings = get_settings()
-        url = make_url(settings.database_dsn)
+        url, connect_args = normalize_asyncpg_engine_args(settings.database_dsn)
         if url.get_backend_name() == "sqlite":
             _engine = sqlite_engine(url, echo=settings.app_debug)
         else:
@@ -75,8 +103,7 @@ def get_engine() -> AsyncEngine:
                 pool_pre_ping=settings.db_pool_pre_ping,
                 echo=settings.app_debug,
                 pool_recycle=3600,
-                # Required for the Supabase transaction pooler (PgBouncer).
-                connect_args={"statement_cache_size": 0},
+                connect_args=connect_args,
             )
 
     return _engine

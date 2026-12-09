@@ -16,12 +16,13 @@ from pathlib import Path
 
 from alembic import context
 from sqlalchemy import pool
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.ext.asyncio import async_engine_from_config, create_async_engine
 
 # ── Ensure the backend directory is on sys.path ───────────────────
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import get_settings  # noqa: E402
+from app.db.session import normalize_asyncpg_engine_args  # noqa: E402
 
 # ── Import ALL models so Alembic autogenerate can detect them ─────
 from app.models.base import Base  # noqa: E402
@@ -76,11 +77,20 @@ def do_run_migrations(connection) -> None:  # noqa: ANN001
 
 
 async def run_async_migrations() -> None:
-    connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
+    url_option = config.get_main_option("sqlalchemy.url")
+    if url_option:
+        clean_url, connect_args = normalize_asyncpg_engine_args(url_option)
+        connectable = create_async_engine(
+            clean_url,
+            poolclass=pool.NullPool,
+            connect_args=connect_args,
+        )
+    else:
+        connectable = async_engine_from_config(
+            config.get_section(config.config_ini_section, {}),
+            prefix="sqlalchemy.",
+            poolclass=pool.NullPool,
+        )
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)
     await connectable.dispose()

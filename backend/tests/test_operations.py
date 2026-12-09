@@ -112,3 +112,29 @@ def test_production_rejects_debug_and_default_database_password():
         with pytest.raises(ValidationError):
             Settings(_env_file=None, database_url=None, app_env="production",
                      jwt_secret_key="safe-test-secret-of-at-least-32-characters", **options)
+
+
+async def test_normalize_asyncpg_engine_args_coerces_query_ints():
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.db.session import normalize_asyncpg_engine_args
+
+    clean_url, connect_args = normalize_asyncpg_engine_args(
+        "postgresql+asyncpg://u:p@127.0.0.1:59999/db"
+        "?statement_cache_size=0&max_cached_statement_lifetime=10"
+        "&max_cacheable_statement_size=1024&timeout=5&ssl=require"
+    )
+    assert dict(clean_url.query) == {"ssl": "require"}
+    assert connect_args == {
+        "statement_cache_size": 0,
+        "max_cached_statement_lifetime": 10,
+        "max_cacheable_statement_size": 1024,
+        "timeout": 5.0,
+    }
+    engine = create_async_engine(clean_url, connect_args=connect_args)
+    try:
+        with pytest.raises(OSError):
+            async with engine.connect():
+                pass
+    finally:
+        await engine.dispose()
