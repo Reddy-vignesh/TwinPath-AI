@@ -22,7 +22,7 @@
   - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=python -m app.server`, `healthCheckPath=/api/v1/health/ready`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`, **LIVE** (`567a8ae`, `database: connected`, untouched during Stage 4A).
 - **Supabase Production Database (`twinpath-db`, PostgreSQL `17.6.1.147`):**
   - **Alembic & Tables:** `alembic_version = cb0432bf2701`; `auth_limits` (`ix_auth_limits_until`) created; all `19` `public` tables present with default-deny RLS lockdown (`0` `rls_disabled_in_public` advisor lints; PostgREST returns `HTTP 401`). Untouched during Stage 4A.
-- **Note on Browser E2E (`ERR-OPEN-004`):** Local Chrome DevTools MCP remains `BLOCKED` (`DevToolsActivePort` `ENOENT`); all Stage 4A checks were verified via isolated FastAPI ASGI HTTP integration tests (`STAGE4A-FIXED`), backend pytest/linters, and frontend Node tests/lint/tsc/Vite build.
+- **Note on Browser Verification:** Default-profile Chrome DevTools MCP remains `BLOCKED` (`ERR-OPEN-004`), so Stage 4A browser verification executed `14 / 14` real headless Chrome CDP E2E scenarios against an isolated migrated SQLite backend and Vite dev server (`0` page JS errors), alongside `79` backend pytest cases, linters, `8` frontend tests, and `STAGE4A-FIXED` ASGI HTTP integration checks.
 
 ---
 

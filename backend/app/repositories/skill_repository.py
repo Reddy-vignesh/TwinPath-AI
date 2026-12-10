@@ -33,13 +33,27 @@ class SkillCatalogRepository(BaseRepository[Skill]):
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
-    async def search(self, query: str, limit: int = 20) -> list[Skill]:
-        stmt = select(Skill).where(Skill.name.ilike(f"%{query}%")).order_by(Skill.name).limit(limit)
+    async def search(self, query: str, limit: int = 20, offset: int = 0) -> list[Skill]:
+        stmt = (
+            select(Skill)
+            .where(Skill.name.ilike(f"%{query}%"))
+            .order_by(Skill.name)
+            .offset(offset)
+            .limit(limit)
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    async def get_by_category(self, category: str) -> list[Skill]:
-        stmt = select(Skill).where(Skill.category == category).order_by(Skill.name)
+    async def get_by_category(
+        self, category: str, limit: int = 500, offset: int = 0
+    ) -> list[Skill]:
+        stmt = (
+            select(Skill)
+            .where(Skill.category == category)
+            .order_by(Skill.name)
+            .offset(offset)
+            .limit(limit)
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 

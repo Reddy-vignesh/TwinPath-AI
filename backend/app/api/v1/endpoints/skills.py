@@ -40,15 +40,18 @@ async def search_skills(
     q: str = Query("", max_length=100),
     category: str | None = None,
     limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     session: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
+    from app.models.skill import Skill
+
     repo = SkillCatalogRepository(session)
     if q:
-        skills = await repo.search(q, limit=limit)
+        skills = await repo.search(q, limit=limit, offset=offset)
     elif category:
-        skills = await repo.get_by_category(category)
+        skills = await repo.get_by_category(category, limit=limit, offset=offset)
     else:
-        skills = await repo.get_all(limit=limit)
+        skills = await repo.get_all(offset=offset, limit=limit, order_by=Skill.name)
     return success_response(
         data=[SkillRead.model_validate(s).model_dump(mode="json") for s in skills],
         message=f"Found {len(skills)} skills.",

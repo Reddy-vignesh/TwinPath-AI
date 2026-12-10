@@ -55,12 +55,23 @@ test('Fix A: profileStore loads full catalog, surfaces errors, and blocks non-UU
   const clientURL = toUrl('export const apiClient = globalThis.__stage4aClient;');
   let lastGet = null;
   let lastPost = null;
+  const requests = [];
   globalThis.__stage4aClient = {
     get: async (url, cfg) => {
       lastGet = { url, cfg };
+      requests.push({ url, cfg });
+      const offset = cfg?.params?.offset ?? 0;
+      if (offset === 0 && cfg?.params?.limit === 500) {
+        const batch = Array.from({ length: 500 }, (_, i) => ({
+          id: i === 0 ? '28632038-2a5b-4ac4-898b-423148820b42' : `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+          name: i === 0 ? 'Python' : `Skill-${String(i).padStart(3, '0')}`,
+          category: 'programming',
+        }));
+        return { data: { data: batch } };
+      }
       return {
         data: {
-          data: [{ id: '28632038-2a5b-4ac4-898b-423148820b42', name: 'Python', category: 'programming' }],
+          data: [{ id: '00000000-0000-4000-8000-000000000501', name: 'TailSkill-501', category: 'programming' }],
         },
       };
     },
@@ -78,8 +89,10 @@ test('Fix A: profileStore loads full catalog, surfaces errors, and blocks non-UU
 
   await useProfileStore.getState().fetchFullSkillCatalog();
   assert.equal(lastGet.url, '/skills/catalog');
-  assert.equal(lastGet.cfg.params.limit, 500);
-  assert.equal(useProfileStore.getState().skillCatalog.length, 1);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].cfg.params.offset, 0);
+  assert.equal(requests[1].cfg.params.offset, 500);
+  assert.equal(useProfileStore.getState().skillCatalog.length, 501);
   assert.equal(useProfileStore.getState().catalogError, null);
 
   await assert.rejects(
@@ -119,6 +132,8 @@ test('Fix B: Centralized currency module converts USD to INR LPA using dated for
   assert.equal(typeof mod.formatUsdAsInrLpa, 'function');
   assert.ok(mod.USD_TO_INR_RATE.ratePerUsd > 0);
   assert.ok(mod.USD_TO_INR_RATE.date.length >= 10);
+  assert.equal(mod.USD_TO_INR_RATE.sourceUrl, 'https://www.federalreserve.gov/releases/h10/');
+  assert.ok(mod.USD_TO_INR_RATE.refreshPolicy.length > 20);
 
   // Formula verification: INR LPA = USD annual * INR_per_USD / 100000
   const expectedLpa120k = (120000 * mod.USD_TO_INR_RATE.ratePerUsd) / 100000;

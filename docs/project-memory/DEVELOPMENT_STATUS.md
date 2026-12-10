@@ -39,11 +39,11 @@
 
 ## 2B. Stage 4A Branch Verification (`fix/stage4a-critical-correctness`, 2026-12-10)
 
-- **Scope:** Repaired benchmark integrity (`BASELINE-V0-VALIDATED` / `STAGE4A-FIXED` artifacts stored outside tracked repo) and fixed three pre-experiment defects without mutating ML algorithms or production:
-  - **Fix A (Skill Catalog UUIDs):** `GET /api/v1/skills/catalog` now accepts `limit` (`1..500`, default `200`) returning all `92` seeded skills instead of truncating at `20`; `Profile.tsx` + `profileStore.ts` replaced hardcoded `'1'..'46'` `MASTER_SKILLS_CATALOG` IDs with authoritative backend UUIDs and added inline proficiency editing (`PATCH /skills/{id}`).
-  - **Fix B (INR `₹ LPA` Salary Display):** Added centralized `frontend/src/utils/currency.ts` (`INR LPA = USD * 92.97 / 100000`, Federal Reserve H.10 India noon buying rate dated `2026-12-04`) across `Dashboard`, `CareerExplorer`, `Recommendations`, `SalaryPredictions`, and `Simulator`, replacing invalid `USD / 10000` division.
+- **Scope:** Repaired benchmark integrity (`BASELINE-V0-VALIDATED` / `STAGE4A-FIXED` artifacts stored outside tracked repo) and fixed three pre-experiment defects without mutating ML algorithms, DB schemas, or production:
+  - **Fix A (Skill Catalog UUIDs, Scaling & Concurrency):** `GET /api/v1/skills/catalog` supports `offset` + `limit` (`1..500`, ordered by `Skill.name`) and `profileStore.ts` pages beyond `500` entries; `Profile.tsx` replaced hardcoded `'1'..'46'` IDs with backend UUIDs, surfaced `catalogError` alerts, and added inline `PATCH /skills/{id}` editing; `TwinDataService.add_skill` catches `IntegrityError` via savepoints (`409 Conflict`).
+  - **Fix B (INR `₹ LPA` Salary Display):** Added centralized `frontend/src/utils/currency.ts` (`INR LPA = USD * 92.97 / 100000`, Federal Reserve H.10 `https://www.federalreserve.gov/releases/h10/`, dated `2026-12-04`) visibly disclosed across `Dashboard`, `CareerExplorer`, `Recommendations`, `SalaryPredictions`, and `Simulator`, replacing invalid `USD / 10000` math.
   - **Fix C (Unsupported UI Claims):** Removed static fabricated metrics (`"95% vector accuracy"`, `"+14.2% salary trajectory gain"`, `"Monte Carlo Sandbox Ready"`, `"~3%"`, fake GitHub/LinkedIn skill verification/scraping claims) across modals and pages; derived notices dynamically from profile/simulation stores.
-- **Verification Scope:** Executed isolated backend `pytest` (`76 passed`), `ruff`/`black`/`mypy` (`0` issues), frontend `npm test` (`8 passed`), `oxlint` (`0`), `tsc -b --noEmit`, `vite build`, and `STAGE4A-FIXED` ASGI HTTP benchmark (`run_baseline_validated.py`). Live browser E2E (`ERR-OPEN-004`) remained `BLOCKED` due to missing Chrome `DevToolsActivePort`.
+- **Verification Scope:** Executed isolated backend `pytest` (`79 passed`), `ruff`/`black`/`mypy`, frontend `npm test` (`8 passed`), `oxlint`, `tsc -b --noEmit`, `vite build`, `STAGE4A-FIXED` ASGI HTTP benchmark (`run_baseline_validated.py`), and `14 / 14` real headless Chrome CDP E2E tests against an isolated SQLite backend + Vite server.
 
 ---
 

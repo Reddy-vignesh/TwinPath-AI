@@ -152,8 +152,25 @@ export const useProfileStore = create<ProfileState>((set) => ({
     const commit = sessionCommit(set);
     commit({ isLoadingCatalog: true, catalogError: null });
     try {
-      const response = await apiClient.get('/skills/catalog', { params: { limit: 500 } });
-      commit({ skillCatalog: response.data.data ?? [], catalogError: null });
+      const pageSize = 500;
+      const merged = new Map<string, SkillCatalogItem>();
+      let offset = 0;
+
+      for (let page = 0; page < 20; page += 1) {
+        const response = await apiClient.get('/skills/catalog', {
+          params: { limit: pageSize, offset },
+        });
+        const batch: SkillCatalogItem[] = response.data.data ?? [];
+        for (const item of batch) {
+          merged.set(item.name.toLowerCase(), item);
+        }
+        if (batch.length < pageSize) {
+          break;
+        }
+        offset += batch.length;
+      }
+
+      commit({ skillCatalog: Array.from(merged.values()), catalogError: null });
     } catch (error: any) {
       commit({
         catalogError: error.response?.data?.message || 'Unable to load skill catalog.',

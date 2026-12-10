@@ -1123,6 +1123,12 @@ export default function Profile() {
                 )}
               </div>
 
+              {catalogError && !isLoadingCatalog && (
+                <p role="alert" style={{ color: 'var(--warning, #fbbf24)', fontSize: '0.75rem', margin: '0.35rem 0 0 0' }}>
+                  {catalogError} You can still enter a custom skill name manually.
+                </p>
+              )}
+
               {/* Autocomplete Dropdown displaying authoritative backend catalog items */}
               {isSkillDropdownOpen && skillSearch.trim().length >= 1 && (() => {
                 const seen = new Set<string>();

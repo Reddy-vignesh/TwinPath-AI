@@ -325,6 +325,9 @@ export default function RecommendationsPage() {
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', margin: 0 }}>
             216-dimensional vector embedding matches ranked by cosine similarity and skill coverage.
           </p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.75rem', margin: '0.35rem 0 0 0' }}>
+            {USD_TO_INR_RATE.provenanceNote}
+          </p>
         </div>
 
         <button

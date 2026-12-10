@@ -10,6 +10,8 @@ export interface ExchangeRateMetadata {
   readonly ratePerUsd: number;
   readonly date: string;
   readonly source: string;
+  readonly sourceUrl: string;
+  readonly refreshPolicy: string;
   readonly provenanceNote: string;
 }
 
@@ -17,8 +19,11 @@ export const USD_TO_INR_RATE: ExchangeRateMetadata = {
   ratePerUsd: 92.97,
   date: '2026-12-04',
   source: 'Federal Reserve Statistical Release H.10 (India noon buying rate)',
+  sourceUrl: 'https://www.federalreserve.gov/releases/h10/',
+  refreshPolicy:
+    'Static dated reference rate reviewed on each release cycle or replaced when domestic INR career salary datasets are calibrated in a dedicated salary intelligence stage (no live paid FX API calls at runtime).',
   provenanceNote:
-    'Converted to INR (₹ LPA) from uncalibrated U.S. USD catalog data at a fixed reference rate (1 USD = ₹92.97, 2026-12-04). Does not represent calibrated Indian domestic compensation.',
+    'Converted to INR (₹ LPA) from uncalibrated U.S. USD catalog data at a fixed reference rate (1 USD = ₹92.97, Federal Reserve H.10 dated 2026-12-04). Does not represent calibrated Indian domestic compensation.',
 };
 
 export function isValidPositiveNumber(value: unknown): value is number {
