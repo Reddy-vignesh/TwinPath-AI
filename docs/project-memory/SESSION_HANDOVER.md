@@ -1,31 +1,33 @@
 # Session Handover — Decision Twin AI (TwinPath AI)
 
-> **Checkpoint Timestamp:** 2026-12-10 14:32 IST (`+05:30`)
-> **Mode:** Stage 4A Release Closure — **READY FOR RELEASE** on `fix/stage4a-critical-correctness` (`main` & production untouched at `567a8ae` / `530a875`)
+> **Checkpoint Timestamp:** 2026-12-10 15:02 IST (`+05:30`)
+> **Mode:** Stage 4A Released & Verified on `main` (`2339cf6` live; rollback checkpoint `567a8ae`)
 
 ---
 
 ## 1. Current Git & Workspace State (`VERIFIED`)
 
 - **GitHub Repository:** `https://github.com/Reddy-vignesh/TwinPath-AI` (Public)
-  - **`main` (Permanent Primary & Production Branch):** Currently at `567a8ae` (`chore(hygiene): remove dead/duplicate assets, consolidate docs, harden gitignore`). Rollback checkpoint prior to Stage 4A release.
-  - **`fix/stage4a-critical-correctness` (Local Stage 4A Candidate Branch):** Contains Fixes A (Skill Catalog UUIDs, `offset`/`limit` pagination past 500, PG/SQLite `begin_nested()` concurrency & savepoint recovery), B (INR `₹ LPA` conversion with verified H.10 `92.97` Dec 4 2026 rate and unverified-market legacy provenance wording), C (removal of fabricated claims + permanent sanitized `frontend/tests/e2e_browser_cdp.py`), plus updated `docs/project-memory/*`.
-  - **`staging` & `project_recovery_audit`:** Retained intact pending explicit owner approval to retire/delete.
+  - **`main` (Permanent Primary & Production Branch):** Released Stage 4A via PR #3 merge **`2339cf6d2ca3f8ba51693d46fd763a27f865cf36`** (`addf0e1b543252cd0a82d7363970eb0fe4d59257` from `fix/stage4a-critical-correctness`). Prior rollback checkpoint: `567a8ae01486f6c841a5011d926d30a082414ace`.
+  - **PR #3 & `main` CI:** Both passed **`5 / 5`** GitHub Actions jobs (`Backend Lint & Type Check`, `Backend Tests`, `PostgreSQL migration smoke test`, `Frontend Lint and Production Build`, `Docker Build`).
+  - **`fix/stage4a-critical-correctness`, `staging`, & `project_recovery_audit`:** Retained intact pending explicit owner approval to retire/delete.
   - **GitHub Write Auth:** `VERIFIED` via Windows Git Credential Manager.
 
 ---
 
-## 2. Live Production, Render & Supabase State (`VERIFIED` 2026-12-09, Untouched in Stage 4A)
+## 2. Live Production, Render & Supabase State (`VERIFIED` 2026-12-10)
 
 - **Render Production (`twinpath-ai` & `twinpath-backend`):**
-  - `twinpath-ai` (`https://twinpath-ai.onrender.com`): `branch=main`, `autoDeploy=yes`, **LIVE** (`567a8ae` FE build, untouched during Stage 4A).
-  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=python -m app.server`, `healthCheckPath=/api/v1/health/ready`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`, **LIVE** (`567a8ae`, `database: connected`, untouched during Stage 4A).
+  - `twinpath-ai` (`https://twinpath-ai.onrender.com`): `branch=main`, `autoDeploy=yes`, **`live` at `2339cf6`** (`dep-dcd6shlg1s2s73fkp5q0`; serves `index-DiGOLEIg.js` with `92.97`, H.10 URL, and zero forbidden legacy strings).
+  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=python -m app.server`, `healthCheckPath=/api/v1/health/ready`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`, **`live` at `2339cf6`** (`dep-dcd6shlg1s2s73fkp5j0`; logs show `"Database connection verified"` and `"Catalogs ready"` with `careers created=0 skipped=20`, `skills_added=0`).
 - **Supabase Production Database (`twinpath-db`, PostgreSQL `17.6.1.147`):**
-  - **Alembic & Tables:** `alembic_version = cb0432bf2701`; `auth_limits` (`ix_auth_limits_until`) created; all `19` `public` tables present with default-deny RLS lockdown (`0` `rls_disabled_in_public` advisor lints; PostgREST returns `HTTP 401`). Untouched during Stage 4A (zero schema changes in Stage 4A).
-- **Release Closure Evidence:** SQLite pytest (`80 passed`), Ruff/Black/Mypy (`0`), PostgreSQL `17.12` compatibility + concurrent race + savepoint recovery (`7/7`), Frontend (`8/8` tests, `oxlint`, `tsc`, `vite build`), `STAGE4A-FIXED` ASGI HTTP benchmark, and isolated headless Chrome CDP E2E (`14/14` passed; default-profile Chrome DevTools MCP `ERR-OPEN-004` bypassed cleanly).
+  - Verified directly via `supabase_mcp`: `alembic_version = cb0432bf2701`; `19/19` public tables with default-deny RLS enabled and `anon_auth_grant_count = 0`; `20` careers, `98` skills, `9` users, `9` profiles, `28` user_skills, `2` auth_limits; `0` FK orphans.
+- **Verification & Remaining Limitations:**
+  - Read-only production HTTP probes passed (`/api/v1/health`, `/api/v1/health/ready` `9.79 ms`, `/careers` `20`, `/skills/catalog` `98` valid UUIDs + 5-page offset match + `?q=Docker`, fail-closed `401` on protected routes & PostgREST, `404` docs, CORS `200`/`400`).
+  - Live production test-account write smoke checks (`POST /auth/guest`, skill CRUD, resume upload, recommendations, simulations, `DELETE /auth/me`) were withheld per guardrail requiring explicit approval before test-account mutations on production DB; all `14/14` browser E2E scenarios passed on isolated replica (`frontend/tests/e2e_browser_cdp.py`), alongside SQLite `80/80` pytest and PG `17.12` `7/7` verification. Live interactive `password_reset` OTP UI check also remains outstanding.
 
 ---
 
 ## 3. Exact Next Action
 
-Await **explicit owner authorization** to integrate `fix/stage4a-critical-correctness` into `main`, monitor GitHub CI & Render auto-deployments, run non-destructive production smoke checks, and finalize Stage 4A deployment status. Do not start Stage 4B until Stage 4A release closure completes.
+Stage 4A is complete. Await explicit instruction before beginning **Stage 4B** (or optionally authorize a disposable live guest smoke check / branch cleanup).
