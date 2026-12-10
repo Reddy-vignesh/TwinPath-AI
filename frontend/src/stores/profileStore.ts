@@ -64,17 +64,22 @@ interface ProfileState {
   isLoading: boolean;
   isSaving: boolean;
   isLoadingSkills: boolean;
+  isLoadingCatalog: boolean;
   error: string | null;
+  catalogError: string | null;
 
   fetchProfile: () => Promise<void>;
   updateProfile: (data: Partial<ProfileData>) => Promise<void>;
   fetchSkills: () => Promise<void>;
+  fetchFullSkillCatalog: () => Promise<void>;
   searchSkillCatalog: (query: string) => Promise<void>;
   addSkill: (skillId: string, proficiencyLevel: number, yearsExperience?: number) => Promise<void>;
   removeSkill: (userSkillId: string) => Promise<void>;
   updateSkillProficiency: (userSkillId: string, proficiencyLevel: number) => Promise<void>;
   updateCompleteness: (score: number) => void;
 }
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export const useProfileStore = create<ProfileState>((set) => ({
   profile: null,
@@ -83,7 +88,9 @@ export const useProfileStore = create<ProfileState>((set) => ({
   isLoading: false,
   isSaving: false,
   isLoadingSkills: false,
+  isLoadingCatalog: false,
   error: null,
+  catalogError: null,
 
   fetchProfile: async () => {
     const commit = sessionCommit(set);
@@ -141,17 +148,67 @@ export const useProfileStore = create<ProfileState>((set) => ({
     }
   },
 
+  fetchFullSkillCatalog: async () => {
+    const commit = sessionCommit(set);
+    commit({ isLoadingCatalog: true, catalogError: null });
+    try {
+      const pageSize = 500;
+      const merged = new Map<string, SkillCatalogItem>();
+      let offset = 0;
+
+      for (let page = 0; page < 20; page += 1) {
+        const response = await apiClient.get('/skills/catalog', {
+          params: { limit: pageSize, offset },
+        });
+        const batch: SkillCatalogItem[] = response.data.data ?? [];
+        for (const item of batch) {
+          merged.set(item.name.toLowerCase(), item);
+        }
+        if (batch.length < pageSize) {
+          break;
+        }
+        offset += batch.length;
+      }
+
+      commit({ skillCatalog: Array.from(merged.values()), catalogError: null });
+    } catch (error: any) {
+      commit({
+        catalogError: error.response?.data?.message || 'Unable to load skill catalog.',
+      });
+    } finally {
+      commit({ isLoadingCatalog: false });
+    }
+  },
+
   searchSkillCatalog: async (query: string) => {
     const commit = sessionCommit(set);
+    commit({ catalogError: null });
     try {
-      const response = await apiClient.get('/skills/catalog', { params: { q: query } });
-      commit({ skillCatalog: response.data.data });
-    } catch (error) {
-      console.error('Failed to search skills catalog', error);
+      const response = await apiClient.get('/skills/catalog', {
+        params: { q: query, limit: 100 },
+      });
+      const fetched: SkillCatalogItem[] = response.data.data ?? [];
+      commit((state) => {
+        const merged = new Map<string, SkillCatalogItem>();
+        for (const item of state.skillCatalog) {
+          merged.set(item.name.toLowerCase(), item);
+        }
+        for (const item of fetched) {
+          merged.set(item.name.toLowerCase(), item);
+        }
+        return { skillCatalog: Array.from(merged.values()), catalogError: null };
+      });
+    } catch (error: any) {
+      commit({
+        catalogError: error.response?.data?.message || 'Unable to search skill catalog.',
+      });
     }
   },
 
   addSkill: async (skillId: string, proficiencyLevel: number, yearsExperience?: number) => {
+    if (!UUID_REGEX.test(skillId)) {
+      throw new Error('Invalid catalog skill identifier.');
+    }
     const commit = sessionCommit(set);
     try {
       const response = await apiClient.post('/skills', {

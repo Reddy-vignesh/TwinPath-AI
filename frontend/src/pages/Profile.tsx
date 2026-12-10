@@ -69,55 +69,7 @@ const APPLICATION_CONTEXTS = [
   'Learning / No Practical Application Yet'
 ];
 
-// Comprehensive Master Skill Catalog for Instant Search and Recommendations
-const MASTER_SKILLS_CATALOG: SkillCatalogItem[] = [
-  { id: '1', name: 'Python', category: 'Programming' },
-  { id: '2', name: 'JavaScript', category: 'Programming' },
-  { id: '3', name: 'TypeScript', category: 'Programming' },
-  { id: '4', name: 'Java', category: 'Programming' },
-  { id: '5', name: 'C++', category: 'Programming' },
-  { id: '6', name: 'C', category: 'Programming' },
-  { id: '7', name: 'Go', category: 'Programming' },
-  { id: '8', name: 'Rust', category: 'Programming' },
-  { id: '9', name: 'React', category: 'Web Development' },
-  { id: '10', name: 'Node.js', category: 'Web Development' },
-  { id: '11', name: 'Next.js', category: 'Web Development' },
-  { id: '12', name: 'FastAPI', category: 'Web Development' },
-  { id: '13', name: 'Django', category: 'Web Development' },
-  { id: '14', name: 'HTML', category: 'Web Development' },
-  { id: '15', name: 'CSS', category: 'Web Development' },
-  { id: '16', name: 'SQL', category: 'Database' },
-  { id: '17', name: 'PostgreSQL', category: 'Database' },
-  { id: '18', name: 'MySQL', category: 'Database' },
-  { id: '19', name: 'MongoDB', category: 'Database' },
-  { id: '20', name: 'Redis', category: 'Database' },
-  { id: '21', name: 'Machine Learning', category: 'Data Science' },
-  { id: '22', name: 'Deep Learning', category: 'Data Science' },
-  { id: '23', name: 'PyTorch', category: 'Data Science' },
-  { id: '24', name: 'TensorFlow', category: 'Data Science' },
-  { id: '25', name: 'Scikit-learn', category: 'Data Science' },
-  { id: '26', name: 'Pandas', category: 'Data Science' },
-  { id: '27', name: 'NumPy', category: 'Data Science' },
-  { id: '28', name: 'Natural Language Processing', category: 'Data Science' },
-  { id: '29', name: 'Computer Vision', category: 'Data Science' },
-  { id: '30', name: 'Docker', category: 'Cloud / DevOps' },
-  { id: '31', name: 'Kubernetes', category: 'Cloud / DevOps' },
-  { id: '32', name: 'AWS', category: 'Cloud / DevOps' },
-  { id: '33', name: 'Google Cloud', category: 'Cloud / DevOps' },
-  { id: '34', name: 'Git', category: 'Cloud / DevOps' },
-  { id: '35', name: 'CI/CD', category: 'Cloud / DevOps' },
-  { id: '36', name: 'Linux', category: 'Cloud / DevOps' },
-  { id: '37', name: 'System Design', category: 'Cloud / DevOps' },
-  { id: '38', name: 'Data Structures', category: 'Computer Science' },
-  { id: '39', name: 'Algorithms', category: 'Computer Science' },
-  { id: '40', name: 'UI/UX Design', category: 'Design' },
-  { id: '41', name: 'Figma', category: 'Design' },
-  { id: '42', name: 'Product Management', category: 'Business' },
-  { id: '43', name: 'Agile / Scrum', category: 'Business' },
-  { id: '44', name: 'Problem Solving', category: 'Soft Skills' },
-  { id: '45', name: 'Communication', category: 'Soft Skills' },
-  { id: '46', name: 'Cybersecurity', category: 'Security' },
-];
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // Typo-Tolerant Real-Time Search & Autocomplete Matcher
 function matchSkillWithTypoTolerance(query: string, skill: SkillCatalogItem): number {
@@ -162,9 +114,9 @@ export default function Profile() {
   const { user } = useAuthStore();
   const {
     profile, skills, skillCatalog,
-    isLoading, isSaving, isLoadingSkills,
+    isLoading, isSaving, isLoadingSkills, isLoadingCatalog, catalogError,
     fetchProfile, updateProfile, fetchSkills,
-    searchSkillCatalog,
+    fetchFullSkillCatalog, searchSkillCatalog, updateSkillProficiency,
   } = useProfileStore();
 
   // User identity names
@@ -275,7 +227,8 @@ export default function Profile() {
   useEffect(() => {
     fetchProfile();
     fetchSkills();
-  }, [fetchProfile, fetchSkills]);
+    fetchFullSkillCatalog();
+  }, [fetchProfile, fetchSkills, fetchFullSkillCatalog]);
 
   useEffect(() => {
     if (user) {
@@ -430,19 +383,33 @@ export default function Profile() {
 
   const handleAddSkill = async () => {
     if (!selectedSkill && !skillSearch.trim()) {
-      setSkillError('Select a skill from the catalog dropdown first.');
+      setSkillError('Select a skill from the catalog or type a custom skill name.');
       return;
     }
     setSkillError('');
+
+    const rawName = (selectedSkill ? selectedSkill.name : skillSearch).trim();
+    const alreadyExists = skills.some(
+      (us) => us.skill?.name?.trim().toLowerCase() === rawName.toLowerCase()
+    );
+    if (alreadyExists) {
+      setSkillError(`"${rawName}" is already in your profile. Adjust its proficiency level below.`);
+      return;
+    }
+
     setAddingSkill(true);
     try {
-      const skillName = selectedSkill ? selectedSkill.name : skillSearch.trim();
-      const skillCat = selectedSkill ? selectedSkill.category : 'Other';
+      const resolvedMatch =
+        selectedSkill ??
+        skillCatalog.find((c) => c.name.trim().toLowerCase() === rawName.toLowerCase()) ??
+        null;
+      const validUuid = resolvedMatch?.id && UUID_PATTERN.test(resolvedMatch.id) ? resolvedMatch.id : undefined;
+      const skillName = resolvedMatch ? resolvedMatch.name : rawName;
+      const skillCat = resolvedMatch ? resolvedMatch.category : 'Other';
       const sourceStr = selectedContexts.length > 0 ? selectedContexts.join(', ') : 'Personal Projects';
 
-      // Post skill directly to endpoint with name and category fallback
       await apiClient.post('/skills', {
-        skill_id: selectedSkill?.id,
+        ...(validUuid ? { skill_id: validUuid } : {}),
         skill_name: skillName,
         category: skillCat,
         proficiency_level: mapProficiencyToNumber(proficiencyLevel),
@@ -451,6 +418,7 @@ export default function Profile() {
       });
 
       await fetchSkills();
+      await fetchFullSkillCatalog();
       setSelectedSkill(null);
       setSkillSearch('');
       setIsSkillDropdownOpen(false);
@@ -555,7 +523,7 @@ export default function Profile() {
             Digital Twin Evidence Layer
           </h1>
           <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-            Every piece of evidence calibrates your 216-D vector space for accurate career trajectories and salary models.
+            Every piece of evidence populates your 216-D vector profile for heuristic career matching and illustrative salary estimates.
           </p>
         </div>
 
@@ -760,7 +728,7 @@ export default function Profile() {
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path><path d="M9 18c-4.51 2-5-2-7-2"></path></svg>
                   <span>GitHub Profile URL *</span>
                 </label>
-                <span title="Verifies technical skills, projects, and coding frequency for salary predictions." style={{ cursor: 'help', color: 'var(--accent-primary)' }}>
+                <span title="Stored on your Digital Twin profile for reference and export (automated repository verification is not enabled)." style={{ cursor: 'help', color: 'var(--accent-primary)' }}>
                   <HelpCircle size={13} />
                 </span>
               </div>
@@ -773,7 +741,7 @@ export default function Profile() {
                 required
               />
               <span style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', marginTop: '0.2rem', display: 'block' }}>
-                Powers repo analysis, tech stack detection, and project quality scoring.
+                Saved as a portfolio reference on your profile and included in data exports.
               </span>
             </div>
 
@@ -784,7 +752,7 @@ export default function Profile() {
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path><rect width="4" height="12" x="2" y="9"></rect><circle cx="4" cy="4" r="2"></circle></svg>
                   <span>LinkedIn Profile URL *</span>
                 </label>
-                <span title="Extracts professional tenure, certifications, and career trajectories." style={{ cursor: 'help', color: 'var(--accent-primary)' }}>
+                <span title="Stored on your Digital Twin profile for reference and export (automated LinkedIn extraction is not enabled)." style={{ cursor: 'help', color: 'var(--accent-primary)' }}>
                   <HelpCircle size={13} />
                 </span>
               </div>
@@ -797,7 +765,7 @@ export default function Profile() {
                 required
               />
               <span style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', marginTop: '0.2rem', display: 'block' }}>
-                Validates work history, internships, and increases Digital Twin confidence.
+                Saved as a professional reference on your profile and included in data exports.
               </span>
             </div>
           </div>
@@ -1155,13 +1123,18 @@ export default function Profile() {
                 )}
               </div>
 
-              {/* Autocomplete Dropdown displaying clearly below input */}
+              {catalogError && !isLoadingCatalog && (
+                <p role="alert" style={{ color: 'var(--warning, #fbbf24)', fontSize: '0.75rem', margin: '0.35rem 0 0 0' }}>
+                  {catalogError} You can still enter a custom skill name manually.
+                </p>
+              )}
+
+              {/* Autocomplete Dropdown displaying authoritative backend catalog items */}
               {isSkillDropdownOpen && skillSearch.trim().length >= 1 && (() => {
-                const pool = [...MASTER_SKILLS_CATALOG, ...skillCatalog];
                 const seen = new Set<string>();
                 const scored: Array<{ skill: SkillCatalogItem; score: number }> = [];
 
-                for (const sk of pool) {
+                for (const sk of skillCatalog) {
                   const key = sk.name.toLowerCase();
                   if (seen.has(key)) continue;
                   seen.add(key);
@@ -1182,7 +1155,11 @@ export default function Profile() {
                       borderRadius: 'var(--radius-md)', padding: '0.75rem 1rem', marginTop: '2px',
                       boxShadow: '0 12px 30px rgba(0, 0, 0, 0.7)', fontSize: '0.8125rem', color: 'var(--text-muted)'
                     }}>
-                      No exact match found in catalog.
+                      {isLoadingCatalog
+                        ? 'Loading authoritative skill catalog...'
+                        : catalogError
+                          ? `${catalogError} You can still add "${skillSearch.trim()}" as a custom skill.`
+                          : `No catalog match found — clicking Add will save "${skillSearch.trim()}" as a custom skill.`}
                     </div>
                   );
                 }
@@ -1332,12 +1309,31 @@ export default function Profile() {
                     <span style={{ fontWeight: 600, fontSize: '0.875rem', color: 'var(--text-primary)' }}>
                       {us.skill?.name || 'Skill'}
                     </span>
-                    <span style={{
-                      fontSize: '0.6875rem', fontWeight: 600, padding: '0.1rem 0.4rem',
-                      borderRadius: 'var(--radius-sm)', background: 'rgba(37, 99, 235, 0.15)', color: 'var(--accent-primary)'
-                    }}>
-                      Level {us.proficiency_level}/10
-                    </span>
+                    <select
+                      aria-label={`Update proficiency for ${us.skill?.name || 'Skill'}`}
+                      value={us.proficiency_level}
+                      onChange={async (e) => {
+                        const nextLevel = Number(e.target.value);
+                        setSkillError('');
+                        try {
+                          await updateSkillProficiency(us.id, nextLevel);
+                        } catch (err: any) {
+                          setSkillError(err.message || 'Failed to update skill proficiency.');
+                        }
+                      }}
+                      style={{
+                        fontSize: '0.6875rem', fontWeight: 600, padding: '0.1rem 0.35rem',
+                        borderRadius: 'var(--radius-sm)', background: 'rgba(37, 99, 235, 0.15)',
+                        color: 'var(--accent-primary)', border: '1px solid rgba(37, 99, 235, 0.3)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((lvl) => (
+                        <option key={lvl} value={lvl} style={{ background: '#0f172a', color: '#fff' }}>
+                          Level {lvl}/10
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   {us.source && (
                     <span style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', display: 'block' }}>

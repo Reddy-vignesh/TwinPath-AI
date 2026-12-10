@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, TrendingUp, DollarSign, Globe, X, ChevronRight, ArrowRight, Loader2 } from 'lucide-react';
+import { Search, TrendingUp, Globe, X, ChevronRight, ArrowRight, Loader2 } from 'lucide-react';
 import { apiClient } from '../api/client';
+import { USD_TO_INR_RATE, formatUsdAsInrLpa, formatUsdRangeAsInrLpa } from '../utils/currency';
 
 interface Career {
   id: string;
@@ -46,9 +47,7 @@ function demandBorder(demand: string | null) {
 }
 
 function formatSalary(val: number | null) {
-  if (!val || val <= 0) return 'N/A';
-  const lakhs = (val / 10000).toFixed(1);
-  return `₹${lakhs} LPA`;
+  return formatUsdAsInrLpa(val, { unavailableText: 'N/A' });
 }
 
 function CareerModal({ career, onClose }: { career: Career; onClose: () => void }) {
@@ -382,7 +381,7 @@ export default function CareerExplorer() {
           Career Taxonomy & Global Registry
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', margin: 0 }}>
-          Search across calibrated industry roles, skill requirements, automated market risk, and compensation envelopes.
+          Browse catalog roles, required skills, and illustrative compensation converted from legacy USD-denominated estimates with unverified market provenance (1 USD = ₹{USD_TO_INR_RATE.ratePerUsd}, {USD_TO_INR_RATE.date}; not calibrated Indian market CTC).
         </p>
       </div>
 
@@ -496,8 +495,7 @@ export default function CareerExplorer() {
               <div>
                 <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.85rem', flexWrap: 'wrap', borderTop: 'var(--micro-border)', paddingTop: '0.75rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', color: 'var(--success)', fontSize: '0.8125rem', fontWeight: 600 }}>
-                    <DollarSign size={13} />
-                    <span>{career.median_salary_usd ? `${formatSalary(career.salary_range_low)} – ${formatSalary(career.salary_range_high)}` : formatSalary(career.median_salary_usd)}</span>
+                    <span>{formatUsdRangeAsInrLpa(career.salary_range_low, career.salary_range_high, { unavailableText: 'Salary unavailable' })}</span>
                   </div>
                   {career.growth_rate_percent !== null && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', color: 'var(--accent-primary)', fontSize: '0.8125rem', fontWeight: 600 }}>

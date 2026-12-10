@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Shield, FileText, Cookie, AlertTriangle, Mail } from 'lucide-react';
 
 export type LegalTab = 'privacy' | 'terms' | 'cookies' | 'disclaimer' | 'contact';
@@ -15,6 +15,12 @@ export const LegalModal: React.FC<LegalModalProps> = ({
   initialTab = 'privacy',
 }) => {
   const [activeTab, setActiveTab] = useState<LegalTab>(initialTab);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
 
@@ -220,7 +226,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 
               <h4 style={{ color: '#38bdf8', marginBottom: '6px' }}>2.2 Intellectual Property</h4>
               <p>
-                You retain complete ownership of your uploaded resumes, code repositories, and project portfolios. The TwinPath AI brand, neural matching algorithms, vector pipelines, and UI designs remain the exclusive property of TwinPath AI.
+                You retain complete ownership of your uploaded resumes, code repositories, and project portfolios. The TwinPath AI brand, vector similarity scoring algorithms, heuristic pipelines, and UI designs remain the exclusive property of TwinPath AI.
               </p>
 
               <h4 style={{ color: '#38bdf8', marginBottom: '6px' }}>2.3 Account Security</h4>
@@ -252,7 +258,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     <td style={{ padding: '10px', border: '1px solid rgba(255, 255, 255, 0.1)' }}>Secures authentication session against XSS token theft.</td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '10px', border: '1px solid rgba(255, 255, 255, 0.1)', color: '#38bdf8' }}><code>theme_mode</code></td>
+                    <td style={{ padding: '10px', border: '1px solid rgba(255, 255, 255, 0.1)', color: '#38bdf8' }}><code>twinpath_theme</code></td>
                     <td style={{ padding: '10px', border: '1px solid rgba(255, 255, 255, 0.1)' }}>Preference (LocalStorage)</td>
                     <td style={{ padding: '10px', border: '1px solid rgba(255, 255, 255, 0.1)' }}>Stores dark / cyber aesthetic preference.</td>
                   </tr>
@@ -270,12 +276,12 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             <div>
               <h3 style={{ color: '#fff', marginTop: 0, fontSize: '1.15rem' }}>4. AI Disclaimer & Governance</h3>
               <div style={{ padding: '14px 18px', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)', borderRadius: '12px', color: '#fbbf24', marginBottom: '1.25rem' }}>
-                ⚠️ <strong>Important Career Simulation Advisory:</strong> TwinPath AI provides algorithmic decision intelligence, probabilistic career trajectories, and salary modeling based on statistical datasets and vector similarity.
+                ⚠️ <strong>Important Career Simulation Advisory:</strong> TwinPath AI provides deterministic heuristic career matching, skill-gap comparisons, and illustrative salary estimates converted from catalog data.
               </div>
 
               <ul style={{ paddingLeft: '1.25rem', marginTop: 0 }}>
                 <li><strong>No Placement Guarantee:</strong> TwinPath AI is an educational advisory tool and does not guarantee job offers, hiring decisions, or specific compensation tiers.</li>
-                <li><strong>Not Financial or Legal Counsel:</strong> Simulated trajectories are computational forecasts and should not replace accredited academic advisors or professional legal/financial guidance.</li>
+                <li><strong>Not Financial or Legal Counsel:</strong> Career match scores and converted salary estimates are uncalibrated heuristics and should not replace accredited academic advisors or professional legal/financial guidance.</li>
                 <li><strong>Market Dynamics:</strong> Real-world macroeconomic conditions and corporate hiring cycles are subject to external fluctuations.</li>
               </ul>
             </div>

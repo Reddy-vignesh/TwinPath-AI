@@ -1,6 +1,6 @@
 # Development Status — Decision Twin AI (TwinPath AI)
 
-> **Last Verified:** 2026-12-09 | **Primary / Production Branch:** `main` (`530a875` deployed live + final recovery docs update).
+> **Last Verified:** 2026-12-10 | **Primary / Production Branch:** `main` (`567a8ae` deployed live; Stage 4A verified locally on branch `fix/stage4a-critical-correctness`, not yet merged/deployed).
 
 ---
 
@@ -37,10 +37,18 @@
 - **Live Production Verification (`twinpath-ai` at `530a875` + `twinpath-backend` at `530a875` + `twinpath-db`):**
   - `/`, `/api/v1/health`, `/api/v1/health/ready` (`200`), `/docs` (`404`), `/openapi.json` (`404`), CORS positive/negative preflight, `GET /api/v1/careers` (`200`, `20`), `GET /api/v1/skills/catalog`, Google Sign-In, Registration OTP (`Brevo 201 Created` + OTP consumed + user registered), `/auth/guest`, `/auth/me`, `/auth/refresh`, `/profiles`, `/profiles/upload-resume`, `/recommendations`, `/simulations`, `/salary-predictions`, `/career-comparison`, `/learning-roadmap`, `/auth/logout`, `DELETE /auth/me` (`200`), and PostgREST `anon` block (`401`) all verified live. Live interactive `password_reset` OTP E2E not yet executed in production (`test_auth.py` + shared Brevo transport verified).
 
+## 2B. Stage 4A Branch Verification (`fix/stage4a-critical-correctness`, 2026-12-10)
+
+- **Scope:** Repaired benchmark integrity (`BASELINE-V0-VALIDATED` / `STAGE4A-FIXED` artifacts stored outside tracked repo) and fixed three pre-experiment defects without mutating ML algorithms, DB schemas, or production:
+  - **Fix A (Skill Catalog UUIDs, Scaling & Concurrency):** `GET /api/v1/skills/catalog` supports `offset` + `limit` (`1..500`, ordered by `Skill.name`) and `profileStore.ts` pages beyond `500` entries; `Profile.tsx` replaced hardcoded `'1'..'46'` IDs with backend UUIDs, surfaced `catalogError` alerts, and added inline `PATCH /skills/{id}` editing; `TwinDataService.add_skill` catches `IntegrityError` via savepoints (`409 Conflict`).
+  - **Fix B (INR `₹ LPA` Salary Display):** Added centralized `frontend/src/utils/currency.ts` (`INR LPA = USD * 92.97 / 100000`, Federal Reserve H.10 `https://www.federalreserve.gov/releases/h10/`, dated `2026-12-04`) visibly disclosed across `Dashboard`, `CareerExplorer`, `Recommendations`, `SalaryPredictions`, and `Simulator`, replacing invalid `USD / 10000` math.
+  - **Fix C (Unsupported UI Claims):** Removed static fabricated metrics (`"95% vector accuracy"`, `"+14.2% salary trajectory gain"`, `"Monte Carlo Sandbox Ready"`, `"~3%"`, fake GitHub/LinkedIn skill verification/scraping claims) across modals and pages; derived notices dynamically from profile/simulation stores.
+- **Verification Scope:** Executed isolated SQLite backend `pytest` (`80 passed`), `ruff`/`black`/`mypy`, PostgreSQL `17.12` compatibility/concurrency/savepoint-recovery suite (`7 / 7 passed` via `alembic upgrade head` + `asyncpg`), frontend `npm test` (`8 passed`), `oxlint`, `tsc -b --noEmit`, `vite build`, `STAGE4A-FIXED` ASGI HTTP benchmark (`run_baseline_validated.py`), and `14 / 14` isolated headless Chrome CDP E2E tests (`frontend/tests/e2e_browser_cdp.py`).
+
 ---
 
 ## 3. Current Immediate Priorities
 
-1. Production recovery is **complete**; keep `main` as the permanent canonical development and deployment branch.
-2. Optionally run a manual `Forgot Password` OTP test in the UI whenever convenient to confirm the live `password_reset` UI path end-to-end.
-3. Confirm with owner whether `staging` and `project_recovery_audit` branches may now be retired.
+1. **READY FOR RELEASE (Awaiting Explicit Owner Authorization):** Stage 4A closure gates have passed cleanly on `fix/stage4a-critical-correctness`. Obtain owner approval before fast-forwarding/merging to `main`.
+2. Production (`main @ 567a8ae`) remains untouched until owner authorization triggers integration and Render verification.
+3. Confirm with owner whether legacy branches `staging` and `project_recovery_audit` may be retired after Stage 4A production verification.

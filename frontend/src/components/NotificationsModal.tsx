@@ -1,5 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Bell, X, CheckCheck, Trash2, Zap, TrendingUp, ShieldCheck, Sparkles, AlertCircle } from 'lucide-react';
+import { useProfileStore } from '../stores/profileStore';
+import { useTwinStore } from '../stores/twinStore';
+import { USD_TO_INR_RATE } from '../utils/currency';
 
 export interface NotificationItem {
   id: string;
@@ -10,41 +13,6 @@ export interface NotificationItem {
   read: boolean;
 }
 
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: '1',
-    title: 'Vector Calibration Complete',
-    description: 'Your Digital Twin 216-D latent space embedding is calibrated with 95% vector accuracy.',
-    time: '10m ago',
-    type: 'vector',
-    read: false,
-  },
-  {
-    id: '2',
-    title: 'Market CTC Baseline Calibrated',
-    description: 'Live Indian tech CTC benchmarks updated for AI Systems & Distributed Engineering trajectories.',
-    time: '2h ago',
-    type: 'market',
-    read: false,
-  },
-  {
-    id: '3',
-    title: 'Trajectory Opportunity Detected',
-    description: "Adding 'Cloud Architecture' proficiency unlocks an estimated +14.2% salary trajectory gain.",
-    time: '1d ago',
-    type: 'opportunity',
-    read: false,
-  },
-  {
-    id: '4',
-    title: 'Monte Carlo Sandbox Ready',
-    description: 'What-If Simulation engine initialized for speculative skill mutation testing.',
-    time: '2d ago',
-    type: 'system',
-    read: true,
-  },
-];
-
 interface NotificationsModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -52,7 +20,54 @@ interface NotificationsModalProps {
 }
 
 export function NotificationsModal({ isOpen, onClose, onUnreadChange }: NotificationsModalProps) {
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const { profile, skills } = useProfileStore();
+  const { recommendations } = useTwinStore();
+  const [readIds, setReadIds] = useState<Record<string, boolean>>({});
+  const [cleared, setCleared] = useState(false);
+
+  const notifications = useMemo<NotificationItem[]>(() => {
+    if (cleared) return [];
+    const completenessPct = Math.round((profile?.twin_completeness_score ?? 0) * 100);
+    const skillCount = profile?.total_skills_count ?? skills.length;
+    const topRec = recommendations[0];
+    const items: NotificationItem[] = [
+      {
+        id: 'profile-status',
+        title: 'Digital Twin Profile Status',
+        description: `Profile completeness is ${completenessPct}% with ${skillCount} self-reported skill${skillCount === 1 ? '' : 's'} saved.`,
+        time: 'Live',
+        type: 'vector',
+        read: Boolean(readIds['profile-status']),
+      },
+      {
+        id: 'currency-provenance',
+        title: 'Salary Conversion Reference',
+        description: `Visible ₹ LPA estimates convert legacy USD-denominated salary estimates with unverified market provenance at 1 USD = ₹${USD_TO_INR_RATE.ratePerUsd} (${USD_TO_INR_RATE.date}); these are uncalibrated and not Indian domestic CTC.`,
+        time: 'Active',
+        type: 'market',
+        read: Boolean(readIds['currency-provenance']),
+      },
+      {
+        id: 'sandbox-mode',
+        title: 'What-If Sandbox Available',
+        description: 'Run deterministic hypothetical skill upgrades in the What-If Simulator without modifying your saved profile.',
+        time: 'Ready',
+        type: 'system',
+        read: Boolean(readIds['sandbox-mode']),
+      },
+    ];
+    if (topRec?.career?.title) {
+      items.push({
+        id: 'top-match',
+        title: `Top Heuristic Match: ${topRec.career.title}`,
+        description: `Current uncalibrated ranking score: ${Math.round((topRec.ranking_score ?? 0) * 100)}/100.`,
+        time: 'Session',
+        type: 'opportunity',
+        read: Boolean(readIds['top-match']),
+      });
+    }
+    return items;
+  }, [cleared, profile, skills.length, recommendations, readIds]);
 
   useEffect(() => {
     const unread = notifications.filter(n => !n.read).length;
@@ -72,11 +87,15 @@ export function NotificationsModal({ isOpen, onClose, onUnreadChange }: Notifica
   if (!isOpen) return null;
 
   const markAllAsRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    const next: Record<string, boolean> = {};
+    for (const n of notifications) {
+      next[n.id] = true;
+    }
+    setReadIds(next);
   };
 
   const clearAll = () => {
-    setNotifications([]);
+    setCleared(true);
   };
 
   const unreadCount = notifications.filter(n => !n.read).length;

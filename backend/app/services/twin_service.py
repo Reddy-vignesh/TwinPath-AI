@@ -13,6 +13,7 @@ import uuid
 from typing import TYPE_CHECKING
 
 import structlog
+from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import ConflictException, NotFoundException
 from app.models.academic import AcademicRecord, CourseGrade
@@ -87,16 +88,21 @@ class TwinDataService:
             skill = await self.skill_catalog_repo.get_by_id(data.skill_id)
 
         if not skill and data.skill_name:
-            skill = await self.skill_catalog_repo.get_by_name(data.skill_name.strip())
+            clean_name = data.skill_name.strip()
+            skill = await self.skill_catalog_repo.get_by_name(clean_name)
             if not skill:
                 from app.models.skill import Skill
 
-                skill = Skill(
-                    name=data.skill_name.strip(),
+                new_skill = Skill(
+                    name=clean_name,
                     category=data.category or "Other",
                     is_verified=False,
                 )
-                skill = await self.skill_catalog_repo.create(skill)
+                try:
+                    async with self.session.begin_nested():
+                        skill = await self.skill_catalog_repo.create(new_skill)
+                except IntegrityError:
+                    skill = await self.skill_catalog_repo.get_by_name(clean_name)
 
         if not skill:
             raise NotFoundException(
@@ -119,8 +125,15 @@ class TwinDataService:
             source=data.source,
             application_contexts=data.application_contexts,
         )
-        created = await self.user_skill_repo.create(user_skill)
-        await self.session.flush()
+        try:
+            async with self.session.begin_nested():
+                created = await self.user_skill_repo.create(user_skill)
+                await self.session.flush()
+        except IntegrityError as exc:
+            raise ConflictException(
+                message="Skill already exists. Update it explicitly to change proficiency."
+            ) from exc
+
         await self.session.refresh(created)
         created.skill = skill
         await self._sync_completeness(user_id)

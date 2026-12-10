@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTwinStore, type Recommendation } from '../stores/twinStore';
 import { useProfileStore } from '../stores/profileStore';
+import { USD_TO_INR_RATE, formatUsdAsInrLpa } from '../utils/currency';
 import { 
   Target, 
   TrendingUp, 
@@ -146,14 +147,18 @@ function RecommendationCard({ rec, rank }: { rec: Recommendation; rank: number }
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
           {rec.career?.median_salary_usd ? (
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                ₹{(rec.career.median_salary_usd / 10000).toFixed(1)} LPA
+              <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)' }} title={USD_TO_INR_RATE.provenanceNote}>
+                {formatUsdAsInrLpa(rec.career.median_salary_usd)}
               </div>
               <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'capitalize' }}>
-                {rec.career.market_demand || 'High'} Demand
+                Est. ({USD_TO_INR_RATE.date} FX) · {rec.career.market_demand || 'High'} Demand
               </div>
             </div>
-          ) : null}
+          ) : (
+            <div style={{ textAlign: 'right', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              Salary unavailable
+            </div>
+          )}
 
           <button
             onClick={() => setExpanded(e => !e)}
@@ -319,6 +324,9 @@ export default function RecommendationsPage() {
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', margin: 0 }}>
             216-dimensional vector embedding matches ranked by cosine similarity and skill coverage.
+          </p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.75rem', margin: '0.35rem 0 0 0' }}>
+            {USD_TO_INR_RATE.provenanceNote}
           </p>
         </div>
 
