@@ -111,9 +111,9 @@ export function ProjectInfoModal({ isOpen, onClose }: ProjectInfoModalProps) {
 
         {/* Project Description */}
         <p style={{ fontSize: '0.92rem', lineHeight: '1.6', color: 'rgba(255, 255, 255, 0.85)', marginBottom: '24px' }}>
-          <strong>Decision Twin AI</strong> is a next-generation predictive intelligence platform that creates a 
-          personalized digital twin of your academic, skill, and career profile. It simulates complex real-world pathways 
-          to give you data-driven probability forecasts and personalized recommendations.
+          <strong>Decision Twin AI</strong> helps students structure their academic background, verified skill levels,
+          and career goals into an explainable profile vector to compare career pathways and explore what-if skill scenarios
+          with heuristic match scores and illustrative salary estimates.
         </p>
 
         {/* Key Features List */}
@@ -133,7 +133,7 @@ export function ProjectInfoModal({ isOpen, onClose }: ProjectInfoModalProps) {
             <div>
               <div style={{ fontWeight: 600, fontSize: '0.9rem', color: '#a5b4fc' }}>What-If Scenario Simulation</div>
               <div style={{ fontSize: '0.82rem', color: '#94a3b8' }}>
-                Simulate potential career shifts, university choices, and salary trajectories before taking action.
+                Simulate hypothetical skill, academic, and goal changes to see updated heuristic career rankings before acting.
               </div>
             </div>
           </div>

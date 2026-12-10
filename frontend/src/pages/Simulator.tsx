@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useTwinStore } from '../stores/twinStore';
 import { Sliders, RefreshCw, Zap } from 'lucide-react';
 
@@ -163,7 +164,7 @@ export default function Simulator() {
                   TOP PROJECTED ROLE
                 </div>
                 <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {topSimTitle || 'Lead Engineer'}
+                  {topSimTitle || 'Unavailable'}
                 </div>
               </div>
 
@@ -189,8 +190,10 @@ export default function Simulator() {
           )}
 
           {hasRun && <div className="card" style={{ padding: '1.5rem' }}>
-            <p>Skill simulations compare career fit. Salary effects of these hypothetical changes are not estimated.</p>
-            <a href="/salary">View salary estimates for your saved profile</a>
+            <p>Skill simulations compare heuristic career fit. Salary effects of these hypothetical changes are not estimated.</p>
+            <Link to="/salary" style={{ color: 'var(--accent-primary)', fontWeight: 600 }}>
+              View converted INR salary estimates for your saved profile
+            </Link>
           </div>}
         </div>
       </div>

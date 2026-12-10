@@ -168,7 +168,7 @@ export default function TwinVisualizer() {
             }}>
               <Info size={15} color="var(--accent-primary)" style={{ flexShrink: 0, marginTop: '2px' }} />
               <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                <b style={{ color: 'var(--text-primary)' }}>Why do some vectors show 0%?</b> Dimensions like <i>Project Artifacts</i>, <i>Certifications</i>, or <i>Domain Interests</i> expand as you link GitHub repositories, complete certificates, or specify academic coursework in your profile.
+                <b style={{ color: 'var(--text-primary)' }}>Why do some vectors show 0%?</b> Radar weights reflect matched contributions in the 216-D comparison vector. Career definitions currently compare skills, education level, and career intent, while <i>Project Artifacts</i>, <i>Certifications</i>, and <i>Domain Interests</i> require backend records and do not yet have dedicated profile editors in this UI.
               </div>
             </div>
           </div>

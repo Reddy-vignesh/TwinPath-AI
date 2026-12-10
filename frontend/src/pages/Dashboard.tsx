@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useProfileStore } from '../stores/profileStore';
 import { useTwinStore } from '../stores/twinStore';
+import { USD_TO_INR_RATE, formatUsdAsInrLpa } from '../utils/currency';
 import { 
   ArrowRight, 
   Target, 
@@ -47,7 +48,9 @@ export default function Dashboard() {
       projects_count: totalProjects,
       top_career_match: topMatch?.career?.title || 'Profile Incomplete - Awaiting Evidence',
       heuristic_ranking_score: `${matchScore}/100`,
-      baseline_salary: topMatch?.career?.median_salary_usd ? `USD ${topMatch.career.median_salary_usd.toLocaleString()}/year` : 'Unavailable'
+      baseline_salary_inr_lpa: formatUsdAsInrLpa(topMatch?.career?.median_salary_usd),
+      baseline_salary_source_usd: topMatch?.career?.median_salary_usd ?? null,
+      currency_conversion_note: USD_TO_INR_RATE.provenanceNote,
     };
 
     const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: 'application/json' });
@@ -158,23 +161,14 @@ export default function Dashboard() {
             )}
           </div>
 
-          {/* Sparkline Visual */}
-          <div style={{ height: '24px', width: '100%', margin: '0.25rem 0 0.5rem 0' }}>
-            <svg viewBox="0 0 100 24" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-              <defs>
-                <linearGradient id="fidelitySpark" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={completeness > 0 ? '#10B981' : '#6B7280'} stopOpacity="0.25" />
-                  <stop offset="100%" stopColor={completeness > 0 ? '#10B981' : '#6B7280'} stopOpacity="0.0" />
-                </linearGradient>
-              </defs>
-              <path d={completeness > 0 ? "M0,20 Q20,16 35,18 T70,8 T100,6 L100,24 L0,24 Z" : "M0,22 L100,22 L100,24 L0,24 Z"} fill="url(#fidelitySpark)" />
-              <path d={completeness > 0 ? "M0,20 Q20,16 35,18 T70,8 T100,6" : "M0,22 L100,22"} fill="none" stroke={completeness > 0 ? "#10B981" : "#6B7280"} strokeWidth="1.75" />
-            </svg>
+          {/* Completeness Bar */}
+          <div style={{ width: '100%', height: '6px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: 'var(--radius-full)', overflow: 'hidden', margin: '0.5rem 0 0.65rem 0' }}>
+            <div style={{ width: `${Math.round(completeness * 100)}%`, height: '100%', background: completeness >= 0.5 ? 'var(--success)' : 'var(--warning)', borderRadius: 'var(--radius-full)' }} />
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
             <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: completeness >= 0.5 ? 'var(--success)' : 'var(--warning)', display: 'inline-block' }} />
-            <span>{completeness >= 0.5 ? 'High Vector Accuracy' : completeness > 0 ? 'Partial Vector Alignment' : 'Pending Profile Setup'}</span>
+            <span>{completeness >= 0.5 ? 'Profile Evidenced' : completeness > 0 ? 'Partial Profile Coverage' : 'Pending Profile Setup'}</span>
           </div>
         </div>
 
@@ -389,9 +383,13 @@ export default function Dashboard() {
                   </div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
                     {hasProfileData ? (
-                      <>Update missing <b style={{ color: 'var(--text-primary)' }}>Cloud & Architecture</b> artifacts to boost match index by ~3%.</>
+                      topMatch?.skill_gap?.priority_learning?.[0] ? (
+                        <>Top priority gap for <b style={{ color: 'var(--text-primary)' }}>{topMatch.career?.title}</b>: build proficiency in <b style={{ color: 'var(--text-primary)' }}>{topMatch.skill_gap.priority_learning[0].skill}</b>.</>
+                      ) : (
+                        <>Review your skill inventory or explore hypothetical skill updates in the simulator.</>
+                      )
                     ) : (
-                      <>Add at least <b style={{ color: 'var(--text-primary)' }}>3 verified skills</b> or upload a resume to unlock tailored recommendations.</>
+                      <>Add skills or upload a resume to compute heuristic career matches.</>
                     )}
                   </div>
                 </div>
@@ -475,7 +473,9 @@ export default function Dashboard() {
                 </span>
               </div>
               <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                {hasProfileData ? 'Annual USD catalog estimates; uncalibrated' : 'Add profile evidence to personalize estimates'}
+                {hasProfileData
+                  ? `Converted to INR ₹ LPA (1 USD = ₹${USD_TO_INR_RATE.ratePerUsd}, ${USD_TO_INR_RATE.date}); uncalibrated`
+                  : 'Add profile evidence to personalize estimates'}
               </div>
             </div>
           </div>

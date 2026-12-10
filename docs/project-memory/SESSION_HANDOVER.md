@@ -1,34 +1,31 @@
 # Session Handover — Decision Twin AI (TwinPath AI)
 
-> **Checkpoint Timestamp:** 2026-12-09 22:32 IST (`+05:30`)
-> **Mode:** Normal Development / Maintenance (`main` is canonical production & development baseline)
+> **Checkpoint Timestamp:** 2026-12-10 13:30 IST (`+05:30`)
+> **Mode:** Stage 4A Local Branch Verification (`fix/stage4a-critical-correctness`; `main` & production remain untouched at `567a8ae` / `530a875`)
 
 ---
 
 ## 1. Current Git & Workspace State (`VERIFIED`)
 
 - **GitHub Repository:** `https://github.com/Reddy-vignesh/TwinPath-AI` (Public)
-  - **`main` (Permanent Primary & Production Branch):** Hosts deployed runtime `530a875` plus finalized persistent project memory (`AGENTS.md` + 9 `docs/project-memory/*.md`).
+  - **`main` (Permanent Primary & Production Branch):** Currently at `567a8ae` (`chore(hygiene): remove dead/duplicate assets, consolidate docs, harden gitignore`). Stage 4A fixes have **not** been pushed or merged to `main` yet.
+  - **`fix/stage4a-critical-correctness` (Local Stage 4A Work Branch):** Contains validated benchmark corrections (`BASELINE-V0-VALIDATED` / `STAGE4A-FIXED` kept outside tracked repo in artifacts) plus Fixes A (Skill UUID Catalog), B (INR `₹ LPA` salary formatting), and C (Removal of unsupported UI claims).
   - **`staging` & `project_recovery_audit`:** Retained intact pending explicit owner approval to retire/delete.
   - **GitHub Write Auth:** `VERIFIED` via Windows Git Credential Manager.
 
 ---
 
-## 2. Live Production, Render & Supabase State (`VERIFIED` 2026-12-09)
+## 2. Live Production, Render & Supabase State (`VERIFIED` 2026-12-09, Untouched in Stage 4A)
 
 - **Render Production (`twinpath-ai` & `twinpath-backend`):**
-  - `twinpath-ai` (`https://twinpath-ai.onrender.com`): `branch=main`, `autoDeploy=yes`, **LIVE at `530a875`** (`HTTP 200`).
-  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=python -m app.server`, `healthCheckPath=/api/v1/health/ready`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`, **LIVE at `530a875`** (`database: connected`).
+  - `twinpath-ai` (`https://twinpath-ai.onrender.com`): `branch=main`, `autoDeploy=yes`, **LIVE** (`567a8ae` FE build, untouched during Stage 4A).
+  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=python -m app.server`, `healthCheckPath=/api/v1/health/ready`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`, **LIVE** (`567a8ae`, `database: connected`, untouched during Stage 4A).
 - **Supabase Production Database (`twinpath-db`, PostgreSQL `17.6.1.147`):**
-  - **Alembic & Tables:** `alembic_version = cb0432bf2701`; `auth_limits` (`ix_auth_limits_until`) created; all `19` `public` tables present.
-  - **Security Lockdown:** `anon` and `authenticated` privileges revoked across all `public` tables/sequences/functions + `postgres` `public` default privileges; default-deny RLS enabled on `19/19` tables (`0` `rls_disabled_in_public` security advisor lints); PostgREST REST probes return `HTTP 401` (`42501: permission denied`). Private `pg_dump` backup retained outside the Git repository.
-- **Live Acceptance & Manual Verification (`VERIFIED`):**
-  - **Brevo OTP & Registration (`PASSED`):** After owner configured a valid `xkeysib-...` key, verified `SMTP_FROM_EMAIL`, and updated Brevo Authorized IPs, live logs confirmed `POST https://api.brevo.com/v3/smtp/email` returned **`HTTP/1.1 201 Created`** (`"Brevo API Email sent successfully"` at `16:51:22Z`, `16:54:41Z`, `16:56:30Z`) and `3` end-to-end user registrations completed (`is_used = true` in `otp_verifications`).
-  - **Google Sign-In & Core E2E (`PASSED`):** Live Google Sign-In (`14:09:54Z`), `/api/v1/health/ready` (`200`), `GET /api/v1/careers` (`200`, `20` items), CORS preflight, and Guest/Profile/Resume/Recommendations/Simulations/Salary/Comparison/Roadmap/Logout/`DELETE /auth/me` all passed.
-  - **Untested Interactive Flow:** Live `password_reset` (`Forgot Password`) UI E2E was not yet triggered in production (`recent_otps` only shows `registration`; the underlying `send_otp` -> Brevo `/v3/smtp/email` transport is verified live and `test_auth.py` covers `reset-password` locally).
+  - **Alembic & Tables:** `alembic_version = cb0432bf2701`; `auth_limits` (`ix_auth_limits_until`) created; all `19` `public` tables present with default-deny RLS lockdown (`0` `rls_disabled_in_public` advisor lints; PostgREST returns `HTTP 401`). Untouched during Stage 4A.
+- **Note on Browser E2E (`ERR-OPEN-004`):** Local Chrome DevTools MCP remains `BLOCKED` (`DevToolsActivePort` `ENOENT`); all Stage 4A checks were verified via isolated FastAPI ASGI HTTP integration tests (`STAGE4A-FIXED`), backend pytest/linters, and frontend Node tests/lint/tsc/Vite build.
 
 ---
 
 ## 3. Exact Next Action
 
-Project recovery is complete. Resume future feature development, bug fixes, or optional `Forgot Password` UI verification directly from `main` using `AGENTS.md` and `docs/project-memory/*`.
+Await independent supervisor and owner review of Stage 4A deliverables (`BASELINE-V0-VALIDATED`, `STAGE4A-FIXED`, and branch `fix/stage4a-critical-correctness`) before merging into `main` or proceeding to the next improvement stage.

@@ -39,15 +39,16 @@ def _get_service(session: AsyncSession = Depends(get_db)) -> TwinDataService:
 async def search_skills(
     q: str = Query("", max_length=100),
     category: str | None = None,
+    limit: int = Query(200, ge=1, le=500),
     session: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     repo = SkillCatalogRepository(session)
     if q:
-        skills = await repo.search(q)
+        skills = await repo.search(q, limit=limit)
     elif category:
         skills = await repo.get_by_category(category)
     else:
-        skills = await repo.get_all()
+        skills = await repo.get_all(limit=limit)
     return success_response(
         data=[SkillRead.model_validate(s).model_dump(mode="json") for s in skills],
         message=f"Found {len(skills)} skills.",

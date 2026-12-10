@@ -16,6 +16,16 @@
 
 ---
 
+## Resolved on Branch `fix/stage4a-critical-correctness` (2026-12-10 — Pending `main` Merge / Production Deploy)
+
+| ID | Issue | Root Cause | Resolution (`VERIFIED` in Stage 4A tests on local branch) |
+|---|---|---|---|
+| **ERR-STAGE4A-001** | Catalog skill selection failed with HTTP `422` & `GET /skills/catalog` truncated at `20` items | `Profile.tsx` hardcoded numeric `'1'..'46'` IDs for `MASTER_SKILLS_CATALOG`; `GET /skills/catalog` inherited `BaseRepository.get_all(limit=20)` | Added `limit: Query(200, ge=1, le=500)` on `GET /skills/catalog`, removed `MASTER_SKILLS_CATALOG`, loaded authoritative backend UUIDs via `fetchFullSkillCatalog()`, enforced RFC-4122 UUID check, added inline proficiency edit (`PATCH /skills/{id}`) |
+| **ERR-STAGE4A-002** | Broken USD-to-INR salary display (`USD / 10000`) & USD primary display | `SalaryPredictions.tsx` computed synthetic INR via invalid `USD / 10000` division; sibling pages showed raw USD without exchange-rate provenance | Created `frontend/src/utils/currency.ts` (`USD * 92.97 / 100000`, Federal Reserve H.10 `2026-12-04`) and standardized all visible annual salaries on `₹ LPA` with explicit fixed-rate disclaimers |
+| **ERR-STAGE4A-003** | Fabricated metrics & unimplemented skill verification UI claims | Static placeholder copy in `NotificationsModal.tsx`, `Dashboard.tsx`, `Profile.tsx`, `LegalModal.tsx`, `ProjectInfoModal.tsx`, `TwinVisualizer.tsx` | Replaced fabricated claims (`"95% vector accuracy"`, `"+14.2% salary trajectory gain"`, `"Monte Carlo Sandbox Ready"`, fake GitHub/LinkedIn scraping) with real profile/simulation state & fixed stale `LegalModal` tab sync / `twinpath_theme` key / `<Link>` navigation |
+
+---
+
 ## Resolved Production Recovery Incidents (`VERIFIED` Resolved 2026-12-09)
 
 | ID | Issue | Root Cause | Resolution (`VERIFIED` in `95ed045` / Supabase / Render) |
