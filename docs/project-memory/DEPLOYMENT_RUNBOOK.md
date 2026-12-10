@@ -61,7 +61,7 @@ Before pushing changes intended for staging or production:
   - `APP_DEBUG=false`
   - `JWT_SECRET_KEY` (stable >=32 chars, non-default)
   - `DATABASE_URL` (`postgresql+asyncpg://...` or `postgres://`/`postgresql://` normalized by `config.py`)
-  - `CORS_ORIGINS` (exact HTTPS frontend origin, no trailing slash, no `*`)
+  - `CORS_ORIGINS` (exact HTTPS frontend origin, no path, no trailing slash, no `*`)
   - `BREVO_API_KEY` or `SMTP_*` (for registration/password-reset OTP emails)
   - `GOOGLE_CLIENT_ID` (if overriding default)
 
@@ -72,6 +72,7 @@ Before pushing changes intended for staging or production:
 - **Build-Time Env Vars:**
   - `VITE_API_URL` = exact backend HTTPS origin + `/api/v1` (requires rebuild if changed)
   - `VITE_GOOGLE_CLIENT_ID` (must match backend `GOOGLE_CLIENT_ID`)
+- **Optional Blueprint (`render.yaml`):** Defines an unprovisioned Render staging stack (`twinpath-backend-staging`, `twinpath-ai-staging`, `twinpath-db-staging`) if isolated cloud staging is needed later.
 
 ---
 

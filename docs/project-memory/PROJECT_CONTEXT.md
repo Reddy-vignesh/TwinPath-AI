@@ -1,6 +1,6 @@
 # Project Context — Decision Twin AI (TwinPath AI)
 
-> **Status:** VERIFIED against repository commit `f669164` on 2026-12-09.
+> **Status:** VERIFIED against repository commit `530a875` (`main`) on 2026-12-09.
 
 ---
 
@@ -13,7 +13,7 @@
 
 ---
 
-## 2. Verified Implemented Features (Commit `f669164`)
+## 2. Verified Implemented Features (Commit `530a875` / `main`)
 
 - **Authentication & Security (`backend/app/api/v1/endpoints/auth.py`, `backend/app/services/auth_service.py`):**
   - Email/password registration requiring server-side 6-digit OTP verification (`POST /api/v1/auth/send-otp` -> `POST /api/v1/auth/register`).
@@ -52,7 +52,7 @@
   - **Tailwind CSS:** Listed in historical notes, but **not** installed or used (`frontend/package.json` uses custom CSS in `frontend/src/index.css`).
   - **XGBoost / Live ML Retraining:** `xgboost` and `scikit-learn` exist in `backend/requirements.txt`, but no trained XGBoost ranker or retraining loop is active (`lifespan.py` lines 102–105 are commented out; legacy `.faiss`/`.npy` files were removed from `backend/ml_models/` in `f669164`).
   - **3-Scenario Forecasting / 5-Year Salary Trajectory:** Removed/not implemented; simulator uses single-mutation-set what-if comparisons, and Stage 5 explicitly removed fabricated 5-year salary growth charts.
-  - **Original Oct 30 Conversation History:** Lost prior to Dec 5, 2026 Windows reinstall; partial recovery preserved in `C:\Users\vighn\Documents\mine\Decision Ai Twin\PROJECT_MEMORY.md` (citing `TwinPath_AI_Recovery.md` and `C:\Recovered_89d191cd` MFT files).
+  - **Original Oct 30 Conversation History:** Lost prior to Dec 5, 2026 OS reinstall; recovered technical context has been consolidated into `docs/project-memory/` (and local private notes are preserved outside the repository).
 
 ---
 

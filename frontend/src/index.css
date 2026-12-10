@@ -499,7 +499,7 @@ h3 { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
 .rain-bg-container {
   min-height: 100vh;
   width: 100%;
-  background: #080C14 url('/login-bg.jpg') center/cover no-repeat fixed;
+  background: #080C14 url('./assets/login-bg.jpg') center/cover no-repeat fixed;
   display: flex;
   justify-content: center;
   align-items: center;

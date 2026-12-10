@@ -54,6 +54,10 @@ pnpm-debug.log*
 .pnpm-store/
 frontend/dist/
 frontend/.vite/
+**/.vite/
+frontend/coverage/
+coverage/
+*.lcov
 
 # ── Environment Variables ──────────────────────────────────────────
 .env
@@ -91,27 +95,36 @@ mlflow-artifacts/
 *.faiss
 *.index
 
-# ── Alembic ────────────────────────────────────────────────────────
-# Track migrations, but ignore auto-generated stamp files
-alembic/versions/.keep
-
-# ── Misc ───────────────────────────────────────────────────────────
+# ── Misc & Local Agent Sessions ───────────────────────────────────
 *.bak
 *.tmp
 *.temp
+*.pid
 .gemini/
 .agent/
 .agents/
+.claude/
+.cursor/
 skills-lock.json
 mypy-results.txt
+pytest-results.txt
 backups/
+TwinPath-Backups/
 
-# ── Security Audit Artifacts ───────────────────────────────────────
-# Never commit internal security reports to version control
+# ── Security & Private Keys ───────────────────────────────────────
+# Never commit private keys, certs, or internal security reports
 .security/
+*.pem
+*.key
+*.p12
+*.pfx
 
-# Local database snapshots and repairs
+# ── Local Databases, Backups & Exports ────────────────────────────
 *.db
 *.db-*
 *.sqlite*
 *.db.gz
+*.dump
+*.sql
+*.sql.gz
+twinpath_digital_twin_export*.json

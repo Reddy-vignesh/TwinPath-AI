@@ -13,7 +13,7 @@ flowchart TB
     CI["GitHub Actions (.github/workflows/ci.yml)\n5 jobs: Lint, Pytest, Frontend, PG Migrations, Docker\nRun 48316830294 on 95ed045: SUCCESS"]
 
     subgraph RenderProd["Render Production (Live Services on main)"]
-        RFE["twinpath-ai.onrender.com\nStatic Frontend\nLIVE: f669164 (FE unchanged)"]
+        RFE["twinpath-ai.onrender.com\nStatic Frontend\nLIVE: 530a875"]
         RBE["twinpath-backend.onrender.com\nPython Web Service (python -m app.server)\nLIVE: 95ed045 | CORS locked to frontend"]
     end
 
@@ -59,7 +59,7 @@ flowchart TB
 
 | Service | Hostname / Type | Branch & Auto-Deploy | Build / Start / Root | Live Commit & Status (`VERIFIED`) |
 |---|---|---|---|---|
-| **Frontend (`twinpath-ai`)** | `https://twinpath-ai.onrender.com` (`static_site`) | `main`, `autoDeploy: yes` | `rootDir: frontend`, `npm install; npm run build`, `dist` | **`f669164`** (`live`, 2026-12-09T08:00:51Z) |
+| **Frontend (`twinpath-ai`)** | `https://twinpath-ai.onrender.com` (`static_site`) | `main`, `autoDeploy: yes` | `rootDir: frontend`, `npm install; npm run build`, `dist` | **`530a875`** (`live`, 2026-12-09T15:07:39Z) |
 | **Backend (`twinpath-backend`)** | `https://twinpath-backend.onrender.com` (`web_service`, `free`, `singapore`) | `main`, `autoDeploy: yes` | `rootDir: backend`, `pip install -r requirements.txt`, **`python -m app.server`**, `healthCheckPath: "/api/v1/health/ready"` | **`95ed045`** (`live`, 2026-12-09T13:56:59Z). `alembic upgrade head`, `Database connection verified`, `Catalogs ready`, Gunicorn `UvicornWorker` cleanly started; `/careers` returns HTTP `200` (`20` items). |
 
 - **Environment Variable Verification (`VERIFIED`):** Owner confirmed `DATABASE_URL`, `APP_ENV=production`, `JWT_SECRET_KEY`, `BREVO_API_KEY`, `APP_DEBUG=false` (default), and updated `CORS_ORIGINS=https://twinpath-ai.onrender.com` (verified via live CORS preflight checks; Render MCP `list_environment_variables` / `update_environment_variables` return `forbidden`).
@@ -69,7 +69,9 @@ flowchart TB
 - **Render MCP:** Connected & operational (`https://mcp.render.com/mcp` via `~/.gemini/config/mcp_config.json`, Bearer API key). Supported read/ops tools work (`list_services`, `get_service`, `list_deploys`, `list_events`, `list_logs`, `update_environment_variables` with `deploy: false`), except `list_environment_variables` returns `forbidden` and no `update_service` tool is exposed (`startCommand`/`healthCheckPath` changes use Render Dashboard).
 - **Browser Fallback:** Chrome DevTools connection to `https://dashboard.render.com` requires `chrome://inspect/#remote-debugging` (`DevToolsActivePort`).
 
-### Staging Blueprint (`render.yaml` — `VERIFIED` in repo, **NOT PROVISIONED**)
+### Staging Blueprint (`render.yaml` — Optional / **NOT PROVISIONED**)
+
+> Retained in the repository (`render.yaml`) strictly as an **optional, unprovisioned** Blueprint for creating an isolated staging environment on Render (`0` connected Blueprints verified via Render MCP). Production services deploy directly from `main`.
 
 | Blueprint Resource | Type / Plan | Configuration | Live Probe |
 |---|---|---|---|
@@ -88,7 +90,7 @@ flowchart TB
 - **Local Environment (`VERIFIED`):**
   - Root `.env` (`POSTGRES_HOST=postgres`) and `backend/.env` (`POSTGRES_HOST=localhost`) both target local PostgreSQL (`decisiontwin_db`), **not** Supabase.
   - Port `localhost:5432` is currently closed.
-  - `backend/decisiontwin.db` (legacy, `58` FK violations) and `backend/decisiontwin-repaired.db` (repaired copy, `cb0432bf2701`, `0` FK violations) exist locally in `C:\Users\vighn\Documents\mine\Decision Ai Twin\backend\`.
+  - Local SQLite files (`backend/decisiontwin.db` legacy with `58` FK violations, and `backend/decisiontwin-repaired.db` copy-repaired to `cb0432bf2701` with `0` FK violations) exist strictly as untracked local developer files excluded by `.gitignore`.
 
 ---
 

@@ -96,7 +96,22 @@ Whenever a new conversation begins or the user sends `continue`:
 
 ---
 
-## 6. Project Memory Index
+## 6. Permanent Repository Hygiene Policy
+
+All future changes on `main` must uphold these rules:
+
+- Commit source code, automated tests, Alembic migrations, configuration templates (`.env.example`), required runtime assets, and dependency lockfiles (`package-lock.json`, `requirements*.txt`).
+- Maintain accurate documentation aligned with actual runtime code; do not introduce claims for unimplemented libraries or inactive ML pipelines.
+- **Never** commit secrets, credentials, production database dumps/records, private recovery reports, or local machine paths.
+- **Never** commit generated artifacts (`dist/`, `node_modules/`, `.venv*/`, `__pycache__/`, `*.db`, `*.dump`, `*.log`, coverage outputs) or unreferenced template boilerplate.
+- Always inspect `git status` and `git diff --staged` before committing; **never** use indiscriminate `git add .`.
+- Verify all static and dynamic references (Python/TS imports, CSS URLs, Dockerfiles, Compose, CI workflows, docs) before removing or moving any tracked file.
+- Keep `.gitignore` accurate and scoped cleanly; remember `.gitignore` does not untrack already-committed files (use targeted `git rm --cached`).
+- Preserve local reproducibility (`requirements*.txt`, `package-lock.json`, isolated tests) and keep `main` as the single canonical production and documentation branch.
+
+---
+
+## 7. Project Memory Index
 
 | File | Purpose |
 |---|---|

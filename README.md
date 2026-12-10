@@ -2,7 +2,7 @@
 
 > An AI-Powered Career Intelligence Platform
 
-Decision Twin AI creates a continuously evolving **Digital Career Twin** — a high-fidelity representation of every student that learns from academic history, skills, interests, certifications, projects, career goals, psychometric traits, and behavioral signals to provide **explainable, data-driven career intelligence**.
+Decision Twin AI creates a **Digital Career Twin** profile from academic history, skills, interests, certifications, projects, career goals, psychometric traits, and logged behavioral events to provide **explainable, heuristic career matching, skill-gap diagnostics, what-if simulations, and illustrative annual USD salary bands**. *(Recommendations and salary estimates are heuristic and uncalibrated, and no automated online retraining loop is active.)*
 
 ## Architecture
 
@@ -15,7 +15,7 @@ FastAPI (async)
     ↓
 Service Layer → Repository Layer → SQLAlchemy ORM → PostgreSQL
     ↓
-Feature Engineering → Vector Retrieval (FAISS) → ML Ranking (XGBoost)
+Feature Engineering (216D) → Vector Retrieval (FAISS) → Heuristic Skill-Gap + Similarity Ranking
     ↓
 Recommendation + Explanation Engine → JSON Response
 ```
@@ -25,10 +25,10 @@ Recommendation + Explanation Engine → JSON Response
 | Layer | Technology |
 |-------|-----------|
 | **Backend** | Python 3.12+, FastAPI, Uvicorn, SQLAlchemy 2.x (async), Pydantic v2 |
-| **Database** | PostgreSQL 16, Alembic migrations |
-| **Auth** | JWT (PyJWT), bcrypt (Passlib), RBAC |
-| **Frontend** | React 18+, TypeScript, Vite, Zustand, Tailwind CSS |
-| **ML** | XGBoost, scikit-learn, FAISS, Pandas, NumPy |
+| **Database** | PostgreSQL 17 (production) / PostgreSQL 16 (Docker Compose), Alembic migrations |
+| **Auth** | JWT (PyJWT), bcrypt, Google OAuth JWKS, OTP verification |
+| **Frontend** | React 19, TypeScript, Vite, Zustand, Custom CSS themes |
+| **ML** | FAISS (`IndexFlatIP`), NumPy, deterministic 216D feature hashing & rules-based salary estimation (`xgboost`, `scikit-learn`, `pandas`, and `joblib` remain inactive in `requirements.txt` for future modeling; `SHAP` is not used) |
 | **DevOps** | Docker, Docker Compose, GitHub Actions |
 
 ## Quick Start
@@ -162,8 +162,8 @@ skill, career and feedback fields. The legacy education field is preserved
 and copied into `required_education`.
 
 An Alembic-managed PostgreSQL database can be upgraded with
-`alembic upgrade head` after backup. PostgreSQL integration verification
-remains pending. The initial migration also supports fresh SQLite databases.
+`alembic upgrade head` after backup (verified against CI PostgreSQL 16 and
+production Supabase PostgreSQL 17). The initial migration also supports fresh SQLite databases.
 
 For the legacy SQLite database, run the copy-only repair from `backend/`,
 choosing an output filename that does not exist.
@@ -235,6 +235,9 @@ Decision Ai Twin/
 │   ├── alembic/                # Database migrations
 │   └── tests/                  # Test suite
 ├── frontend/                   # React app (Phase 4)
+├── docs/project-memory/        # Persistent project & architecture documentation
+├── AGENTS.md                   # Permanent agent & repository hygiene instructions
+├── render.yaml                 # Optional unprovisioned Render staging Blueprint
 ├── docker-compose.yml
 └── docker-compose.dev.yml
 ```
@@ -313,8 +316,7 @@ Recommendation cards label the bounded heuristic ranking score rather than
 presenting cosine similarity as a match probability. Dashboard placeholder
 leadership/domain percentages were removed and salary exports use annual USD.
 Major page grids collapse on narrow screens, keyboard focus is visible, and
-reduced-motion preferences suppress animations. Browser interaction and visual
-verification remain pending; these checks do not establish complete accessibility.
+reduced-motion preferences suppress animations. Google Sign-In, email OTP registration, and core API endpoints are verified live in production; full end-to-end UI accessibility and visual interaction audits remain part of the planned audit.
 
 Stage 7 checks: frontend production build and lint passed, and three Node tests
 exercise actual stores with a mocked network boundary: clearing session caches,
@@ -330,8 +332,7 @@ Coordinate migrations as a separate release step before scaling to multiple
 container replicas. Compose requires `POSTGRES_PASSWORD` and `JWT_SECRET_KEY`,
 does not publish the production database port, and builds the database URL from
 escaped components. Development publishes PostgreSQL on loopback only. Native
-hosting uses the same startup path and readiness URL. These files are prepared
-locally; nothing has been deployed.
+hosting (`twinpath-ai` and `twinpath-backend` on Render) deploys automatically from `main` using the same startup path and readiness URL.
 
 Liveness is `/api/v1/health`. Readiness is `/api/v1/health/ready`; it bounds the
 DB probe and returns HTTP 503 on failure without exposing exception details.
@@ -361,5 +362,4 @@ API and store behavior separately.
 
 A subsequent local PostgreSQL 16.16 smoke test ran the migration twice against
 a fresh database and verified the seeded catalog of 20 careers and 92 skills.
-The Docker image still needs runtime verification. For the native Render staging
-deployment, follow the [staging handoff](STAGING_HANDOFF.md).
+For production deployment, operational procedures, and optional staging blueprint (`render.yaml`) setup, follow [DEPLOYMENT_RUNBOOK.md](docs/project-memory/DEPLOYMENT_RUNBOOK.md).

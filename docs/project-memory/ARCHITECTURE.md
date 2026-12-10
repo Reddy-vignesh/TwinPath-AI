@@ -1,6 +1,6 @@
 # Application Architecture — Decision Twin AI (TwinPath AI)
 
-> **Status:** VERIFIED against commit `f669164` on 2026-12-09.
+> **Status:** VERIFIED against commit `530a875` (`main`) on 2026-12-09.
 
 ---
 

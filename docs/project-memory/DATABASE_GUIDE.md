@@ -63,7 +63,7 @@
   - Executed `align_alembic_and_auth_limits`: created `public.alembic_version`, created `public.auth_limits` (`ix_auth_limits_until`), verified all `cb0432bf2701` postconditions, and aligned `alembic_version = cb0432bf2701`.
   - All `19` `public` tables present (`17` prior + `auth_limits` + `alembic_version`); `careers.market_demand` remains `varchar(20)` in DB (`<=6`-char observed values); **0 missing indexes**, **0 orphan FK rows**, and original data preserved (`15` users, `15` profiles, `20` careers, `98` skills, `30` user_skills, `101` refresh_tokens, `29` otp_verifications, `0` feedback_reports).
 - **Isolated Migration & Restoration Test (`VERIFIED` on Real PostgreSQL `17.12`):**
-  - Created manual `pg_dump` custom archive (`C:\Users\vighn\TwinPath-Backups\`, stored privately outside Git), restored it into isolated local PostgreSQL `17.12` (`twinpath_restore_test`), tested `alembic stamp 4c63d255c171 -> upgrade head` (×2), RLS/REVOKE lockdown, and full FastAPI E2E with `100%` data preservation before touching production.
+  - Created manual `pg_dump` custom archive stored in a private backup directory outside Git, restored it into an isolated local PostgreSQL `17.12` cluster (`twinpath_restore_test`), tested `alembic stamp 4c63d255c171 -> upgrade head` (×2), RLS/REVOKE lockdown, and full FastAPI E2E with `100%` data preservation before touching production.
 - **Security Posture (`VERIFIED` Hardened 2026-12-09):**
   - Executed `lockdown_public_rls_and_grants`: revoked `anon`/`authenticated` grants across all `public` tables/sequences/functions + `postgres` `public` default privileges and enabled default-deny RLS on all `19/19` `public` tables (`0` remaining `anon`/`authenticated` `public` grants; `0` `rls_disabled_in_public` advisor lints).
   - Live Supabase PostgREST Data API requests with both publishable and legacy `anon` keys returned `HTTP 401` (`42501: permission denied`).
@@ -75,7 +75,7 @@
 
 ## 6. Local Database State (`VERIFIED` 2026-12-09)
 
-In `C:\Users\vighn\Documents\mine\Decision Ai Twin\backend\`:
+In the developer's local backend workspace (untracked and excluded by `.gitignore`):
 - **`decisiontwin.db`** (original legacy file, preserved untouched): `17` tables, **no `alembic_version`**, **no `auth_limits`**, `20` careers, `10` skills, `5` users, `6` profiles, **`58` foreign-key violations**.
 - **`decisiontwin-repaired.db`** (copy created by `repair_sqlite.py`): `19` tables, `alembic_version = cb0432bf2701`, `20` careers, `10` skills, `5` users, `5` profiles, **`0` foreign-key violations**.
 - **Local PostgreSQL (`localhost:5432`):** Currently stopped (`TcpTestSucceeded: False`).
