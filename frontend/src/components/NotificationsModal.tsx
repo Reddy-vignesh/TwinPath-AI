@@ -42,7 +42,7 @@ export function NotificationsModal({ isOpen, onClose, onUnreadChange }: Notifica
       {
         id: 'currency-provenance',
         title: 'Salary Conversion Reference',
-        description: `Visible ₹ LPA estimates convert legacy U.S. USD catalog data at 1 USD = ₹${USD_TO_INR_RATE.ratePerUsd} (${USD_TO_INR_RATE.date}); these are uncalibrated and not Indian domestic CTC.`,
+        description: `Visible ₹ LPA estimates convert legacy USD-denominated salary estimates with unverified market provenance at 1 USD = ₹${USD_TO_INR_RATE.ratePerUsd} (${USD_TO_INR_RATE.date}); these are uncalibrated and not Indian domestic CTC.`,
         time: 'Active',
         type: 'market',
         read: Boolean(readIds['currency-provenance']),

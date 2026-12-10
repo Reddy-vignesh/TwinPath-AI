@@ -23,7 +23,7 @@ export const USD_TO_INR_RATE: ExchangeRateMetadata = {
   refreshPolicy:
     'Static dated reference rate reviewed on each release cycle or replaced when domestic INR career salary datasets are calibrated in a dedicated salary intelligence stage (no live paid FX API calls at runtime).',
   provenanceNote:
-    'Converted to INR (₹ LPA) from uncalibrated U.S. USD catalog data at a fixed reference rate (1 USD = ₹92.97, Federal Reserve H.10 dated 2026-12-04). Does not represent calibrated Indian domestic compensation.',
+    'Converted to INR (₹ LPA) from legacy USD-denominated salary estimates with unverified market provenance at a fixed reference rate (1 USD = ₹92.97, Federal Reserve H.10 dated 2026-12-04). Does not represent calibrated Indian domestic compensation.',
 };
 
 export function isValidPositiveNumber(value: unknown): value is number {

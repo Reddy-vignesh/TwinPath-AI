@@ -160,6 +160,63 @@ async def test_concurrent_duplicate_skill_additions_handle_unique_constraint(
     assert len(rows) == 1
 
 
+async def test_savepoint_recovery_allows_subsequent_valid_write_in_same_session(db_session):
+    from sqlalchemy import select
+
+    from app.core.exceptions import ConflictException
+    from app.models.profile import StudentProfile
+    from app.models.skill import Skill, UserSkill
+    from app.models.user import User
+    from app.schemas.skill import UserSkillCreate
+    from app.services.twin_service import TwinDataService
+
+    user = User(
+        email="savepoint-tester@example.com",
+        hashed_password="x",
+        first_name="Savepoint",
+        last_name="Tester",
+        is_active=True,
+        role="student",
+    )
+    db_session.add(user)
+    await db_session.flush()
+    profile = StudentProfile(user_id=user.id)
+    sk_one = Skill(name="SavepointSkillA", category="programming", is_verified=True)
+    sk_two = Skill(name="SavepointSkillB", category="programming", is_verified=True)
+    db_session.add_all([profile, sk_one, sk_two])
+    await db_session.commit()
+
+    # Pre-seed Skill A on profile so direct insert inside add_skill hits IntegrityError savepoint rollback
+    db_session.add(UserSkill(profile_id=profile.id, skill_id=sk_one.id, proficiency_level=5))
+    await db_session.commit()
+
+    svc = TwinDataService(db_session)
+    orig_get = svc.user_skill_repo.get_by_profile_and_skill
+
+    async def bypass_precheck(pid, sid):
+        if sid == sk_one.id:
+            return None
+        return await orig_get(pid, sid)
+
+    svc.user_skill_repo.get_by_profile_and_skill = bypass_precheck  # type: ignore[method-assign]
+
+    try:
+        await svc.add_skill(user.id, UserSkillCreate(skill_id=sk_one.id, proficiency_level=8))
+        raise AssertionError("Expected ConflictException from unique constraint savepoint")
+    except ConflictException:
+        pass
+
+    # Subsequent valid write in the SAME session must succeed without transaction poisoning
+    added_b = await svc.add_skill(user.id, UserSkillCreate(skill_id=sk_two.id, proficiency_level=7))
+    await db_session.commit()
+    assert added_b.skill_id == sk_two.id
+
+    rows = (
+        await db_session.execute(select(UserSkill).where(UserSkill.profile_id == profile.id))
+    ).scalars().all()
+    assert len(rows) == 2
+
+
 async def test_proficiency_update_affects_downstream_recommendations(client, db_session):
     from app.db.catalog import seed_careers, seed_skills
 

@@ -190,6 +190,7 @@ test('Fix C: No fabricated percentages, fake benchmarks, or unimplemented verifi
     'neural matching algorithms',
     'university choices',
     'probabilistic career trajectories',
+    'U.S. USD',
   ];
 
   const allFiles = walkTsFiles(srcRoot);

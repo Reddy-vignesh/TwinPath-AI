@@ -43,12 +43,12 @@
   - **Fix A (Skill Catalog UUIDs, Scaling & Concurrency):** `GET /api/v1/skills/catalog` supports `offset` + `limit` (`1..500`, ordered by `Skill.name`) and `profileStore.ts` pages beyond `500` entries; `Profile.tsx` replaced hardcoded `'1'..'46'` IDs with backend UUIDs, surfaced `catalogError` alerts, and added inline `PATCH /skills/{id}` editing; `TwinDataService.add_skill` catches `IntegrityError` via savepoints (`409 Conflict`).
   - **Fix B (INR `₹ LPA` Salary Display):** Added centralized `frontend/src/utils/currency.ts` (`INR LPA = USD * 92.97 / 100000`, Federal Reserve H.10 `https://www.federalreserve.gov/releases/h10/`, dated `2026-12-04`) visibly disclosed across `Dashboard`, `CareerExplorer`, `Recommendations`, `SalaryPredictions`, and `Simulator`, replacing invalid `USD / 10000` math.
   - **Fix C (Unsupported UI Claims):** Removed static fabricated metrics (`"95% vector accuracy"`, `"+14.2% salary trajectory gain"`, `"Monte Carlo Sandbox Ready"`, `"~3%"`, fake GitHub/LinkedIn skill verification/scraping claims) across modals and pages; derived notices dynamically from profile/simulation stores.
-- **Verification Scope:** Executed isolated backend `pytest` (`79 passed`), `ruff`/`black`/`mypy`, frontend `npm test` (`8 passed`), `oxlint`, `tsc -b --noEmit`, `vite build`, `STAGE4A-FIXED` ASGI HTTP benchmark (`run_baseline_validated.py`), and `14 / 14` real headless Chrome CDP E2E tests against an isolated SQLite backend + Vite server.
+- **Verification Scope:** Executed isolated SQLite backend `pytest` (`80 passed`), `ruff`/`black`/`mypy`, PostgreSQL `17.12` compatibility/concurrency/savepoint-recovery suite (`7 / 7 passed` via `alembic upgrade head` + `asyncpg`), frontend `npm test` (`8 passed`), `oxlint`, `tsc -b --noEmit`, `vite build`, `STAGE4A-FIXED` ASGI HTTP benchmark (`run_baseline_validated.py`), and `14 / 14` isolated headless Chrome CDP E2E tests (`frontend/tests/e2e_browser_cdp.py`).
 
 ---
 
 ## 3. Current Immediate Priorities
 
-1. Submit Stage 4A deliverables (`BASELINE-V0-VALIDATED`, `STAGE4A-FIXED`, and `fix/stage4a-critical-correctness` diff) for independent supervisor and owner review before merging into `main`.
-2. Production (`main @ 567a8ae`) remains untouched and operational; do not merge/deploy Stage 4A until approved.
-3. Confirm with owner whether legacy branches `staging` and `project_recovery_audit` may be retired after Stage 4A review.
+1. **READY FOR RELEASE (Awaiting Explicit Owner Authorization):** Stage 4A closure gates have passed cleanly on `fix/stage4a-critical-correctness`. Obtain owner approval before fast-forwarding/merging to `main`.
+2. Production (`main @ 567a8ae`) remains untouched until owner authorization triggers integration and Render verification.
+3. Confirm with owner whether legacy branches `staging` and `project_recovery_audit` may be retired after Stage 4A production verification.

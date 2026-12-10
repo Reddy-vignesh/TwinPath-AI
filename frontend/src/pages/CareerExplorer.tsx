@@ -381,7 +381,7 @@ export default function CareerExplorer() {
           Career Taxonomy & Global Registry
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', margin: 0 }}>
-          Browse catalog roles, required skills, and illustrative compensation converted from legacy U.S. USD data (1 USD = ₹{USD_TO_INR_RATE.ratePerUsd}, {USD_TO_INR_RATE.date}; not calibrated Indian market CTC).
+          Browse catalog roles, required skills, and illustrative compensation converted from legacy USD-denominated estimates with unverified market provenance (1 USD = ₹{USD_TO_INR_RATE.ratePerUsd}, {USD_TO_INR_RATE.date}; not calibrated Indian market CTC).
         </p>
       </div>
 
