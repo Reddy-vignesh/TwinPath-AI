@@ -30,7 +30,7 @@ from app.core.constants import (
     PROFICIENCY_MAX,
     TOTAL_FEATURE_DIM,
 )
-from app.ml.seed_skills import SKILL_SEED
+from app.ml.taxonomy_registry import get_taxonomy_registry
 
 logger = structlog.get_logger(__name__)
 
@@ -206,22 +206,15 @@ class FeatureEngineer:
         if not skills:
             return
 
+        registry = get_taxonomy_registry()
         canonical: dict[str, dict[str, Any]] = {}
-        categories = {name.casefold(): category for name, category, _ in SKILL_SEED}
-        aliases = {
-            "programming": "programming_language",
-            "soft_skills": "soft_skill",
-            "data": "data_science",
-            "engineering": "domain_knowledge",
-        }
         for item in skills:
             skill = item.get("skill", item)
-            name = skill.get("name", "").strip().casefold()
-            if not name:
+            raw_name = skill.get("name", "").strip()
+            if not raw_name:
                 continue
-            category = categories.get(name, skill.get("category", "other"))
-            category = aliases.get(category, category)
-            category = category if category in self.SKILL_CATEGORIES else "other"
+            name = registry.canonical_name(raw_name).casefold()
+            category = registry.resolve_category(name, skill.get("category"))
             row = {**item, "name": name, "category": category}
             if name not in canonical or row.get("proficiency_level", 0) > canonical[name].get(
                 "proficiency_level", 0

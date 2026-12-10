@@ -34,13 +34,18 @@ class SkillCatalogRepository(BaseRepository[Skill]):
         return result.scalars().first()
 
     async def search(self, query: str, limit: int = 20, offset: int = 0) -> list[Skill]:
-        stmt = (
-            select(Skill)
-            .where(Skill.name.ilike(f"%{query}%"))
-            .order_by(Skill.name)
-            .offset(offset)
-            .limit(limit)
-        )
+        from sqlalchemy import ColumnElement, func, or_
+
+        from app.ml.taxonomy_registry import get_taxonomy_registry
+
+        alias_targets = [
+            name.casefold()
+            for name in get_taxonomy_registry().matching_canonical_names_for_query(query)
+        ]
+        condition: ColumnElement[bool] = Skill.name.ilike(f"%{query}%")
+        if alias_targets:
+            condition = or_(condition, func.lower(Skill.name).in_(alias_targets))
+        stmt = select(Skill).where(condition).order_by(Skill.name).offset(offset).limit(limit)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 

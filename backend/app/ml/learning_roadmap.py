@@ -63,6 +63,16 @@ RESOURCE_SUGGESTIONS: dict[str, list[dict[str, str]]] = {
         {"type": "practice", "name": "Toastmasters / volunteering"},
         {"type": "course", "name": "LinkedIn Learning soft skills"},
     ],
+    "domain_knowledge": [
+        {"type": "course", "name": "University / MOOC domain fundamentals"},
+        {"type": "docs", "name": "Industry standards & canonical reference texts"},
+        {"type": "project", "name": "Applied domain case study or capstone"},
+    ],
+    "tool": [
+        {"type": "docs", "name": "Official tool documentation & quickstart guides"},
+        {"type": "practice", "name": "Hands-on sandbox workflow exercises"},
+        {"type": "project", "name": "Deliver an applied project artifact using the tool"},
+    ],
 }
 
 

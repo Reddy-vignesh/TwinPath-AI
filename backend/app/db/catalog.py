@@ -42,13 +42,22 @@ async def seed_careers(session: AsyncSession, overwrite: bool = False) -> dict[s
 
 
 async def seed_skills(session: AsyncSession) -> int:
-    known = {name.casefold() for name in await session.scalars(select(Skill.name))}
+    existing_by_cf = {row.name.casefold(): row for row in await session.scalars(select(Skill))}
+    for name, category, _description in SKILL_SEED:
+        existing = existing_by_cf.get(name.casefold())
+        if existing and existing.is_verified and existing.category != category:
+            existing.category = category
+
     rows = []
+    known = set(existing_by_cf.keys())
     for name, category, description in SKILL_SEED:
         if name.casefold() not in known:
             rows.append({"name": name, "category": category, "description": description})
             known.add(name.casefold())
     if not rows:
+        await session.flush()
         return 0
     stmt = insert_for(session)(Skill).values(rows).on_conflict_do_nothing(index_elements=["name"])
-    return len((await session.scalars(stmt.returning(Skill.id))).all())
+    inserted = len((await session.scalars(stmt.returning(Skill.id))).all())
+    await session.flush()
+    return inserted

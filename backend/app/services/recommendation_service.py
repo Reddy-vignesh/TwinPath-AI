@@ -56,6 +56,7 @@ async def ensure_index_built(session: AsyncSession) -> int:
     """Refresh from the active database catalog under one build lock."""
     from sqlalchemy import select
 
+    from app.ml.taxonomy_registry import get_taxonomy_registry
     from app.models.career import Career
 
     global _index_signature, _index_built
@@ -69,8 +70,9 @@ async def ensure_index_built(session: AsyncSession) -> int:
             {c.name: getattr(career, c.name) for c in Career.__table__.columns}
             for career in careers
         ]
+        tax_hash = get_taxonomy_registry().version_hash
         signature = hashlib.sha256(
-            json.dumps(rows, sort_keys=True, default=str).encode()
+            json.dumps({"rows": rows, "taxonomy": tax_hash}, sort_keys=True, default=str).encode()
         ).hexdigest()
         if _index_built and signature == _index_signature:
             return _global_vector_store.size

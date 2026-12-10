@@ -88,14 +88,17 @@ class TwinDataService:
             skill = await self.skill_catalog_repo.get_by_id(data.skill_id)
 
         if not skill and data.skill_name:
-            clean_name = data.skill_name.strip()
+            from app.ml.taxonomy_registry import get_taxonomy_registry
+
+            registry = get_taxonomy_registry()
+            clean_name = registry.canonical_name(data.skill_name.strip())
             skill = await self.skill_catalog_repo.get_by_name(clean_name)
             if not skill:
                 from app.models.skill import Skill
 
                 new_skill = Skill(
                     name=clean_name,
-                    category=data.category or "Other",
+                    category=registry.resolve_category(clean_name, data.category),
                     is_verified=False,
                 )
                 try:

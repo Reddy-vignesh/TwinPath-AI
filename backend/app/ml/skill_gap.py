@@ -11,6 +11,8 @@ from typing import Any
 
 import structlog
 
+from app.ml.taxonomy_registry import get_taxonomy_registry
+
 logger = structlog.get_logger(__name__)
 
 
@@ -25,75 +27,94 @@ class SkillGapAnalyzer:
         user_skills: list[dict[str, Any]],
         career: dict[str, Any],
     ) -> dict[str, Any]:
-        """
-        Compute skill gap analysis for a student-career pair.
-
-        Args:
-            user_skills: List of user skills with name & proficiency_level
-            career: Career dict with required_skills and preferred_skills
-
-        Returns:
-            Dict with strengths, gaps, match_score, and priority learning paths.
-        """
-        # Build user skill map: name.strip().casefold() -> proficiency_level
+        """Compute skill gap analysis via the shared canonical TaxonomyRegistry."""
+        registry = get_taxonomy_registry()
+        career_title = str(career.get("title") or "")
         user_skill_map: dict[str, int] = {}
+        user_cat_map: dict[str, str] = {}
         for skill in user_skills:
-            name = skill.get("name", "").strip().casefold()
+            raw_name = skill.get("name", "").strip()
+            if not raw_name:
+                continue
+            canon_cf = registry.canonical_name(raw_name).casefold()
             prof = skill.get("proficiency_level", 0)
-            if name:
-                user_skill_map[name] = max(user_skill_map.get(name, 0), min(10, max(0, prof)))
+            user_skill_map[canon_cf] = max(user_skill_map.get(canon_cf, 0), min(10, max(0, prof)))
+            if skill.get("category") and canon_cf not in user_cat_map:
+                user_cat_map[canon_cf] = str(skill["category"])
 
         required = career.get("required_skills") or {}
         preferred = career.get("preferred_skills") or {}
 
-        # Analyze required skills
         strengths: list[dict[str, Any]] = []
         gaps: list[dict[str, Any]] = []
 
         for skill_name, required_level in required.items():
-            skill_lower = skill_name.strip().casefold()
-            user_level = user_skill_map.get(skill_lower, 0)
+            user_level, cat, match_status, missing_parts = registry.effective_user_level(
+                skill_name, career_title, user_skill_map
+            )
+            canon_name = registry.resolve_career_requirement(career_title, skill_name)["canonical"]
+            cat = registry.resolve_category(
+                canon_name, user_cat_map.get(registry.canonical_name(skill_name).casefold(), cat)
+            )
             required_int = int(required_level) if isinstance(required_level, (int, float)) else 5
 
-            entry = {
+            entry: dict[str, Any] = {
                 "skill": skill_name,
+                "canonical_skill": canon_name,
+                "category": cat,
                 "required_level": required_int,
                 "current_level": user_level,
                 "gap": max(0, required_int - user_level),
                 "is_required": True,
+                "match_status": match_status,
             }
+            if missing_parts:
+                entry["missing_components"] = missing_parts
 
             if user_level >= required_int:
                 strengths.append(entry)
             else:
                 gaps.append(entry)
 
-        # Analyze preferred skills
         preferred_gaps: list[dict[str, Any]] = []
         preferred_strengths: list[dict[str, Any]] = []
 
+        seen_req = {
+            registry.resolve_career_requirement(career_title, s)["canonical"].casefold()
+            for s in required
+        }
         for skill_name, pref_level in preferred.items():
-            skill_lower = skill_name.strip().casefold()
-            if skill_lower in {s.strip().casefold() for s in required}:
-                continue  # Already covered
+            req_info = registry.resolve_career_requirement(career_title, skill_name)
+            if req_info["canonical"].casefold() in seen_req:
+                continue
 
-            user_level = user_skill_map.get(skill_lower, 0)
+            user_level, cat, match_status, missing_parts = registry.effective_user_level(
+                skill_name, career_title, user_skill_map
+            )
+            cat = registry.resolve_category(
+                req_info["canonical"],
+                user_cat_map.get(registry.canonical_name(skill_name).casefold(), cat),
+            )
             pref_int = int(pref_level) if isinstance(pref_level, (int, float)) else 3
 
             entry = {
                 "skill": skill_name,
+                "canonical_skill": req_info["canonical"],
+                "category": cat,
                 "preferred_level": pref_int,
                 "current_level": user_level,
                 "gap": max(0, pref_int - user_level),
                 "is_required": False,
+                "match_status": match_status,
             }
+            if missing_parts:
+                entry["missing_components"] = missing_parts
 
             if user_level >= pref_int:
                 preferred_strengths.append(entry)
             else:
                 preferred_gaps.append(entry)
 
-        # Calculate match score
         total_required = len(required)
         met_required = len(strengths)
         total_preferred = len(preferred_strengths) + len(preferred_gaps)
@@ -117,19 +138,19 @@ class SkillGapAnalyzer:
             else 0.0
         )
 
-        # Priority learning (sorted by gap size, required first)
         priority_learning = sorted(
             gaps + preferred_gaps,
             key=lambda x: (not x.get("is_required", False), -x["gap"]),
         )[:10]
 
-        # Extra skills the user has beyond requirements
-        all_required_lower = {s.strip().casefold() for s in required}
-        all_preferred_lower = {s.strip().casefold() for s in preferred}
+        all_canon_targets = seen_req | {
+            registry.resolve_career_requirement(career_title, s)["canonical"].casefold()
+            for s in preferred
+        }
         bonus_skills = [
             {"skill": name, "proficiency": level}
             for name, level in user_skill_map.items()
-            if name not in all_required_lower and name not in all_preferred_lower
+            if name not in all_canon_targets
         ]
 
         return {

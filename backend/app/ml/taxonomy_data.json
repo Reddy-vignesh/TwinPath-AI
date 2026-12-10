@@ -1,0 +1,2554 @@
+{
+  "taxonomy_version": "4b2.1.0",
+  "canonical_skills": [
+    {
+      "name": "A/B Testing",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Controlled experiments to compare two versions of a product",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Accounting",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Core required skill for Financial Analyst.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-03",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/ecc18804-a466-40d9-98b4-fba5cd67dd4b"
+    },
+    {
+      "name": "Adaptability",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Adjusting effectively to new situations and changing requirements",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Additive Manufacturing (3D Printing)",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Domain engineering skill for Biomedical Engineer; add alias '3D Printing'.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-01",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/2afb2b59-c9a3-4cf3-b1dd-1a2fad51e583"
+    },
+    {
+      "name": "Adobe XD",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "User experience design software by Adobe",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.4.b(Adobe XD)"
+    },
+    {
+      "name": "Agile",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "SUPERVISOR FIX: Agile (broader philosophy) and Scrum (framework) are related/broader-narrower, NOT exact synonyms. Preserves seeded 'Agile / Scrum' UUID without equating Agile == Scrum.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-04",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/dba46f87-0831-49cd-a1c7-340a653c0221"
+    },
+    {
+      "name": "Agile / Scrum",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Iterative project management methodologies",
+      "entity_type": "composite",
+      "is_composite": true,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Algorithms",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Component of composite 'Data Structures & Algorithms'; no full proficiency inheritance from composite without atomic evidence.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-06",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/54924a2c-daca-40d3-9716-4b38ceb04f38"
+    },
+    {
+      "name": "Android Development",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Ambiguous OS vs development platform; alias 'Android' needs software/mobile disambiguation in resumes.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-07",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/d8829a1d-dbde-435b-b921-29d6462f35c9"
+    },
+    {
+      "name": "Angular",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Full-featured TypeScript framework by Google",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Ansible",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Preferred configuration management tool for DevOps Engineer.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-08",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/6f8a40d6-f9ce-43ec-a72f-d4213a53f3ed"
+    },
+    {
+      "name": "Apache Airflow",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Technology entity; 'Airflow' abbreviation requires data/engineering context to avoid HVAC/aerodynamics airflow collision.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-05",
+      "provenance": "ONET31:2.E.1.o(Apache Airflow)"
+    },
+    {
+      "name": "Apache Kafka",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Preferred streaming broker for Data Engineer; add alias 'Kafka'.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-51",
+      "provenance": "ONET31:2.E.7.b(Apache Kafka)"
+    },
+    {
+      "name": "Apache Spark",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Must require capitalized/data context for 'Spark' or explicit 'Apache Spark'; never match 'spark innovation'.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-85",
+      "provenance": "ONET31:2.E.6.m(Apache Spark)"
+    },
+    {
+      "name": "API Documentation",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Core required skill for Technical Writer (e.g. OpenAPI/Swagger).",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-09",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "App Store Optimization (ASO)",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Abbreviation 'ASO' requires mobile/app-store context; canonical name qualifies meaning cleanly.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-10",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "AWS",
+      "category": "cloud",
+      "legacy_category": "cloud",
+      "description": "Amazon Web Services \u2014 the leading cloud computing platform",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Azure",
+      "category": "cloud",
+      "legacy_category": "cloud",
+      "description": "Microsoft's cloud computing platform",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Bash",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Bash is narrower than general Shell Scripting; kept distinct rather than merging with zsh/sh/PowerShell.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-11",
+      "provenance": "ONET31:2.E.13.c(Bash)"
+    },
+    {
+      "name": "Biomechanics",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Core required engineering/healthcare skill for Biomedical Engineer.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-12",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/8a06c621-adfe-41df-8fe9-6b33f1ea3f0a"
+    },
+    {
+      "name": "Bloomberg Terminal",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Canonical target merging duplicate 'Bloomberg'; preserve alias 'Bloomberg' with financial context.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-14",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "C",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Low-level systems programming language",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.b(C)"
+    },
+    {
+      "name": "C++",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "High-performance compiled language used in systems, games, and robotics",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.e(C++)"
+    },
+    {
+      "name": "CAD",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Computer-aided design for creating 2D/3D technical drawings",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Cassandra",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Highly scalable NoSQL database for large-scale data",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Change Management",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Organizational consulting skill for Management Consultant.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-16",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/3c03ee71-4a23-448f-b79e-81fd75d27dca"
+    },
+    {
+      "name": "CI/CD",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Continuous integration and delivery practices for automated deployments",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Cloud Cost Optimization (FinOps)",
+      "category": "cloud",
+      "legacy_category": "cloud",
+      "description": "Cloud architecture context in CareerSeed; bare 'cost optimization' ambiguous across finance/supply chain.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-21",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Cloud Security",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Preferred specialization for Cybersecurity Analyst; related to 'Cybersecurity' + Cloud.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-17",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Communication",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Effectively conveying information to diverse audiences",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Computer Networking",
+      "category": "cloud",
+      "legacy_category": "cloud",
+      "description": "Computer networking protocols (TCP/IP, DNS, VPC, subnetting, routing).",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_QUALIFIED_CANONICAL",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Computer Vision",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Teaching machines to interpret and understand visual data",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Content Strategy",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Required skill for Digital Marketing Manager.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-19",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Control Systems",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Designing systems that regulate behavior of other systems",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Copywriting",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Preferred content skill for Digital Marketing Manager.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-20",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/ce592b28-4467-4908-b2e6-64bbe18da631"
+    },
+    {
+      "name": "Critical Thinking",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Analyzing information objectively to make reasoned judgments",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Cryptography",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Techniques for securing information through encoding",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "CSS",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Stylesheet language for designing web page appearance",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Cybersecurity",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Protecting systems and data from digital attacks",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Data Analysis",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Collecting, processing, and interpreting data to support decisions",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Data Engineering",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Required discipline skill for Machine Learning Engineer.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-22",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Data Modeling",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Required skill for Data Engineer.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-23",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Data Structures",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Component of composite 'Data Structures & Algorithms'; no automatic full proficiency inheritance.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-24",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Data Visualization",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Creating charts, dashboards and visual representations of data",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Databricks",
+      "category": "cloud",
+      "legacy_category": "cloud",
+      "description": "Preferred data lakehouse platform for Data Engineer.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-25",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "dbt",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Short acronym 'dbt' requires SQL/data-warehouse context.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-26",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Deep Learning",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Neural network techniques for complex pattern recognition",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Design Systems",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Preferred UI/UX system skill for UX/UI Designer.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-27",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Digital Forensics",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Qualify as 'Digital Forensics' to distinguish Cybersecurity Analyst DFIR from medical/legal forensics.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-38",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Django",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "High-level Python web framework",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.h(Django)"
+    },
+    {
+      "name": "Docker",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Platform for containerizing and deploying applications",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.10.a(Docker)"
+    },
+    {
+      "name": "Docs-as-Code",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Preferred workflow skill for Technical Writer (Git/Markdown/CI docs).",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-28",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Elasticsearch",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Distributed search and analytics engine",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.6.d(Elasticsearch)"
+    },
+    {
+      "name": "Email Marketing",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Required skill for Digital Marketing Manager.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-30",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/36931cb7-ca3f-4be1-8428-f38eefc8e1ed"
+    },
+    {
+      "name": "Embedded Systems",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Hardware and software systems with real-time constraints",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Ethical Hacking",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Authorized testing of systems to identify vulnerabilities",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "ETL",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "SUPERVISOR FIX: Separated ETL (Extract, Transform, Load) from Data Pipelines; kept ETL canonical and linked to Data Pipelines/Data Engineering via related_concept only (no equivalence).",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-31",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "FastAPI",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Modern Python web framework for building APIs",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "FDA Regulations",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "US FDA specialization narrower than general Regulatory Compliance; flagged CDSCO note for India localization.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-34",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Figma",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Collaborative interface design tool used in product teams",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.d(Figma)"
+    },
+    {
+      "name": "Financial Modeling",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Required by Financial Analyst and Quantitative Analyst.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-35",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Financial Planning",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Managing budgets, forecasts, and financial resources",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Firebase",
+      "category": "cloud",
+      "legacy_category": "cloud",
+      "description": "Preferred BaaS platform for Mobile App Developer.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-36",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Flask",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Lightweight Python web microframework",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.b(Flask)"
+    },
+    {
+      "name": "Flutter",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Preferred cross-platform mobile framework for Mobile App Developer.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-37",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Fundraising",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Securing financial resources for organizations or startups",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Git",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Distributed version control system for tracking code changes",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.5.c(Git)"
+    },
+    {
+      "name": "Go",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Fast, statically typed language built for concurrency at scale",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.b(Go)"
+    },
+    {
+      "name": "Google Ads",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Preferred paid search tool for Digital Marketing Manager.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-40",
+      "provenance": "ONET31:2.E.1.l(Google Ads)"
+    },
+    {
+      "name": "Google Analytics",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Required analytics tool for Digital Marketing Manager.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-41",
+      "provenance": "ONET31:2.E.6.g(Google Analytics)"
+    },
+    {
+      "name": "Google Cloud",
+      "category": "cloud",
+      "legacy_category": "cloud",
+      "description": "Google's suite of cloud computing services",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Grafana",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Preferred observability dashboard tool for DevOps Engineer.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-42",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Graphic Design",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Creating visual content to communicate messages",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "GraphQL",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Query language for APIs as an alternative to REST",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.6.f(GraphQL)"
+    },
+    {
+      "name": "Helm",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Kubernetes package manager tool; bare 'helm' collides with 'at the helm of' unless Kubernetes/K8s/chart/DevOps context.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-43",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "HTML",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Standard markup language for web pages",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Hugging Face",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Preferred NLP/LLM ecosystem skill for Machine Learning Engineer; alias 'Hugging Face'.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-45",
+      "provenance": "ONET31:2.E.7.b(Hugging Face)"
+    },
+    {
+      "name": "Incident Response",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Required operational security skill for Cybersecurity Analyst.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-46",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Information Architecture",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Shared required (UX/UI) & preferred (Technical Writer) skill.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-48",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/1bba98a7-92b9-450b-9235-e0c905f8f3c4"
+    },
+    {
+      "name": "Information Security",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Organizational information security architecture and controls.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_QUALIFIED_CANONICAL",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "iOS Development",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Distinguish Apple iOS (`iOS` case-sensitive/mobile context) from Cisco IOS.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-49",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/ce26e71f-2d47-474e-89b6-7920931ac4fc"
+    },
+    {
+      "name": "Java",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Object-oriented language widely used in enterprise applications",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.e(Oracle Java)"
+    },
+    {
+      "name": "JavaScript",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "The language of the web, used for both frontend and backend (Node.js) development",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.h(JavaScript)"
+    },
+    {
+      "name": "JAX",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Requires Python/ML/Flax/Autograd/Google DeepMind context to avoid name/city collisions.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-50",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Kotlin",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Modern JVM language used for Android and backend development",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.b(Kotlin)"
+    },
+    {
+      "name": "Kubernetes",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Container orchestration system for automating deployments",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.10.a(Kubernetes)"
+    },
+    {
+      "name": "Leadership",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Guiding, motivating, and managing teams toward a goal",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Linear Algebra",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Mathematical foundation used in ML and data science",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Linux",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Open-source operating system essential for server environments",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.13.c(Linux)"
+    },
+    {
+      "name": "Machine Learning",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Building systems that learn from data to make predictions",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Markdown",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Required markup tool for Technical Writer.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-52",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Market Analysis",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Preferred domain skill for Product Manager.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-53",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/b011c8b4-76e1-4bbc-8bb9-1d205e7b618a"
+    },
+    {
+      "name": "Marketing",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Promoting products and services to target audiences",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Marketing Automation",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Preferred domain/tool skill for Digital Marketing Manager.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-54",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Mathematics",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Broader domain over seeded Linear Algebra & Statistics; do NOT inherit full Mathematics proficiency from Linear Algebra alone.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-55",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/4339176e-3acd-4f7f-a5d9-445bee3d23f2"
+    },
+    {
+      "name": "MATLAB",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Numerical computing environment used in engineering and science",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Medical Devices",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Required domain skill for Biomedical Engineer; alias 'Medical Devices'.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-56",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/df958b10-9e1c-4a80-9170-5572a5366e84"
+    },
+    {
+      "name": "Meta Ads",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Platform rebrand of same ad tool (Facebook Ads -> Meta Ads).",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-33",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Microsoft Excel",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Tool ('Microsoft Excel'). Bare lowercase 'excel' collides with verb 'excel at'; requires case/spreadsheet/Microsoft context.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-32",
+      "provenance": "ONET31:2.E.4.i(Microsoft Excel)"
+    },
+    {
+      "name": "Microsoft PowerPoint",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Preferred presentation suite for Management Consultant; alias 'PowerPoint'.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-63",
+      "provenance": "ONET31:2.E.4.f(Microsoft PowerPoint)"
+    },
+    {
+      "name": "MLOps",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Required production ML operations discipline for Machine Learning Engineer.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-57",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Model Optimization",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Preferred ML inference/quantization/pruning skill for Machine Learning Engineer.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-58",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "MongoDB",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Leading NoSQL document database",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.6.d(MongoDB)"
+    },
+    {
+      "name": "Motion Design",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Preferred interaction design skill for UX/UI Designer.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-59",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "MySQL",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Most popular open-source relational database",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.6.f(MySQL)"
+    },
+    {
+      "name": "Natural Language Processing",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Techniques for understanding and generating human language",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Network Security",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Securing computer networks from unauthorized access",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Next.js",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "React framework for server-side rendering and static generation",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Node.js",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "JavaScript runtime for building backend services",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.h(Node.js)"
+    },
+    {
+      "name": "NumPy",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Fundamental package for numerical computing in Python",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.6.f(NumPy)"
+    },
+    {
+      "name": "Pandas",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Python library for data manipulation and analysis",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.6.f(pandas)"
+    },
+    {
+      "name": "Penetration Testing",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Pentesting vs Ethical Hacking are closely related, not blind synonyms.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-62",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "PHP",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Server-side scripting language common in web development",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.h(PHP)"
+    },
+    {
+      "name": "PostgreSQL",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Advanced open-source relational database",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.6.j(PostgreSQL)"
+    },
+    {
+      "name": "Power BI",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Microsoft's business analytics service",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Presentation Skills",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Related to 'Communication' and tool 'PowerPoint'; clarify as 'Presentation Skills' to reduce prose false positives.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-64",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Problem Solving",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Systematically identifying and resolving challenges",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Product Development",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Required skill for Startup Founder / Entrepreneur; distinct from 'Product Management'.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-65",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Product Management",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Overseeing product development from ideation to launch",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Product Strategy",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Required skill for Product Manager; related/child of 'Product Management'.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-66",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Project Management",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Planning, executing, and closing projects on time and budget",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Prometheus",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Preferred metrics/monitoring stack for DevOps Engineer.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-68",
+      "provenance": "ONET31:2.E.6.f(Prometheus)"
+    },
+    {
+      "name": "Prototyping",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Creating working models of designs to test and iterate",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Python",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "General-purpose interpreted language widely used in data science and web development",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.e(Python)"
+    },
+    {
+      "name": "PyTorch",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Facebook's flexible ML framework popular in research",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.6.f(PyTorch)"
+    },
+    {
+      "name": "R",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Statistical computing language popular in data science",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.e(R)"
+    },
+    {
+      "name": "React",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Popular JavaScript library for building user interfaces",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.h(React)"
+    },
+    {
+      "name": "React Native",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Required cross-platform framework for Mobile App Developer.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-70",
+      "provenance": "ONET31:2.E.7.h(React Native)"
+    },
+    {
+      "name": "Redis",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "In-memory data structure store used as cache and message broker",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.6.d(Redis)"
+    },
+    {
+      "name": "Regulatory Compliance",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Canonical target absorbing 'Compliance' preferred duplicate where regulatory context applies.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-71",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Reinforcement Learning",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Abbreviation 'RL' requires uppercase + ML/AI context.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-72",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Research",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Systematically investigating topics to gather information",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Research Methodology",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Distinct from generic seeded 'Research'; core required method skill for AI Research Scientist.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-73",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "REST APIs",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Architectural style for designing networked applications",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Risk Assessment",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Cybersecurity risk assessment; closely paired with finance 'Risk Management'.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-74",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Risk Management",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Financial/quantitative risk management; link as sibling/related skill with 'Risk Assessment'.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-75",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "ROS",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Robot Operating System \u2014 middleware for robotics applications",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Ruby",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Dynamic language known for its clean syntax and Rails framework",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.b(Ruby)"
+    },
+    {
+      "name": "Rust",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Memory-safe systems language focused on performance and reliability",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Sales",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Identifying and converting potential customers",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Scala",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Functional/OOP JVM language used in big data pipelines",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.e(Scala)"
+    },
+    {
+      "name": "Scientific Writing",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Required academic writing skill for AI Research Scientist; related to 'Technical Writing'.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-76",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Scikit-learn",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Python library for classical machine learning algorithms",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.b(Scikit-learn)"
+    },
+    {
+      "name": "Search Engine Optimization (SEO)",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Standard marketing acronym required by Digital Marketing Manager; map 'SEO'.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-79",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Sensor Fusion",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Preferred perception engineering skill for Robotics Engineer.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-78",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "SIEM",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Required SOC tooling acronym for Cybersecurity Analyst.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-80",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Signal Processing",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Analysis, modification, and synthesis of signals",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "SLAM",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Requires uppercase SLAM + robotics/LiDAR/ROS/computer-vision context.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-82",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Snowflake",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Preferred cloud data warehouse for Data Engineer.",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-83",
+      "provenance": "ONET31:2.E.6.g(Snowflake)"
+    },
+    {
+      "name": "Social Media Marketing",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Qualify 'Social Media' to 'Social Media Marketing' for Digital Marketing Manager.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-84",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Spring Boot",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Java framework for building production-ready applications",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.10.a(Spring Boot)"
+    },
+    {
+      "name": "SQL",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Standard language for querying relational databases",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Stakeholder Management",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Required leadership/communication skill for Product Manager.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-86",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Statistics",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Mathematical foundation for data analysis and inference",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Stochastic Calculus",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Required quantitative mathematics skill for Quantitative Analyst.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-87",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Strategic Thinking",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Long-term planning and decision-making at an organizational level",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Swift",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Apple's modern language for iOS and macOS apps",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.e(Swift)"
+    },
+    {
+      "name": "System Design",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Designing scalable, reliable, and maintainable software systems",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Tableau",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Visual analytics platform for business intelligence",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.6.m(Tableau)"
+    },
+    {
+      "name": "Teamwork",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Working collaboratively with others toward shared goals",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Technical Editing",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Editing technical documentation, specifications, and engineering guides.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_QUALIFIED_CANONICAL",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Technical Writing",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Required skill level 9 for Technical Writer.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-88",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "TensorFlow",
+      "category": "data_science",
+      "legacy_category": "data_science",
+      "description": "Google's open-source ML framework",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.9.d(TensorFlow)"
+    },
+    {
+      "name": "Terraform",
+      "category": "devops",
+      "legacy_category": "devops",
+      "description": "Infrastructure as code tool for cloud resource management",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Time Management",
+      "category": "soft_skill",
+      "legacy_category": "soft_skill",
+      "description": "Efficiently organizing and prioritizing tasks and deadlines",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "TypeScript",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Typed superset of JavaScript that compiles to plain JS",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.e(TypeScript)"
+    },
+    {
+      "name": "UI/UX Design",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Designing user interfaces and experiences that are intuitive and beautiful",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Usability Testing",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Required UX skill for UX/UI Designer.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-89",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "User Research",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Understanding user needs through interviews, surveys, and testing",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Visual Design",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Required UX/UI skill level 8 for UX/UI Designer.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-90",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Vue.js",
+      "category": "framework",
+      "legacy_category": "framework",
+      "description": "Progressive JavaScript framework for building UIs",
+      "entity_type": "technology",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "SKILL_SEED_92",
+      "provenance": "ONET31:2.E.7.h(Vue.js)"
+    },
+    {
+      "name": "Web Accessibility (WCAG)",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Ambiguous plain English word; alias 'Accessibility' / 'WCAG' / 'a11y' requires UI/design context or qualified label.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-02",
+      "provenance": "ESCOv1.2.1:http://data.europa.eu/esco/skill/3e23db60-0c3d-498a-a6ac-ffbed0ecb033"
+    },
+    {
+      "name": "Wireframing",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Preferred PM / UX design skill.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4B2_RECONCILED:MISS-91",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    }
+  ],
+  "showcase_composites": [
+    {
+      "name": "AWS & Cloud Infrastructure",
+      "category": "cloud",
+      "entity_type": "composite",
+      "is_composite": true,
+      "components": [
+        "AWS",
+        "Cloud Infrastructure"
+      ]
+    },
+    {
+      "name": "Communication & Leadership",
+      "category": "soft_skill",
+      "entity_type": "composite",
+      "is_composite": true,
+      "components": [
+        "Communication",
+        "Leadership"
+      ]
+    },
+    {
+      "name": "Data Structures & Algorithms",
+      "category": "programming_language",
+      "entity_type": "composite",
+      "is_composite": true,
+      "components": [
+        "Data Structures",
+        "Algorithms"
+      ]
+    },
+    {
+      "name": "Git & CI/CD",
+      "category": "devops",
+      "entity_type": "composite",
+      "is_composite": true,
+      "components": [
+        "Git",
+        "CI/CD"
+      ]
+    },
+    {
+      "name": "SQL & Vector Databases",
+      "category": "database",
+      "entity_type": "composite",
+      "is_composite": true,
+      "components": [
+        "SQL",
+        "Vector Databases"
+      ]
+    },
+    {
+      "name": "System Architecture",
+      "category": "devops",
+      "entity_type": "skill",
+      "is_composite": false,
+      "components": []
+    }
+  ],
+  "aliases": [
+    {
+      "alias": "GCP",
+      "canonical": "Google Cloud",
+      "rel_type": "abbreviation",
+      "context_rule": "uppercase_or_cloud",
+      "auto_credit": true
+    },
+    {
+      "alias": "NLP",
+      "canonical": "Natural Language Processing",
+      "rel_type": "abbreviation",
+      "context_rule": "uppercase_or_ml",
+      "auto_credit": true
+    },
+    {
+      "alias": "K8s",
+      "canonical": "Kubernetes",
+      "rel_type": "abbreviation",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "Postgres",
+      "canonical": "PostgreSQL",
+      "rel_type": "abbreviation",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "JS",
+      "canonical": "JavaScript",
+      "rel_type": "abbreviation",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "TS",
+      "canonical": "TypeScript",
+      "rel_type": "abbreviation",
+      "context_rule": "uppercase_or_web",
+      "auto_credit": true
+    },
+    {
+      "alias": "ReactJS",
+      "canonical": "React",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "React.js",
+      "canonical": "React",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "NodeJS",
+      "canonical": "Node.js",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "ML",
+      "canonical": "Machine Learning",
+      "rel_type": "abbreviation",
+      "context_rule": "uppercase_or_data",
+      "auto_credit": true
+    },
+    {
+      "alias": "DL",
+      "canonical": "Deep Learning",
+      "rel_type": "abbreviation",
+      "context_rule": "uppercase_or_data",
+      "auto_credit": true
+    },
+    {
+      "alias": "Golang",
+      "canonical": "Go",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "RStudio",
+      "canonical": "R",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "Airflow",
+      "canonical": "Apache Airflow",
+      "rel_type": "abbreviation",
+      "context_rule": "airflow_or_data",
+      "auto_credit": true
+    },
+    {
+      "alias": "Kafka",
+      "canonical": "Apache Kafka",
+      "rel_type": "abbreviation",
+      "context_rule": "kafka_or_data",
+      "auto_credit": true
+    },
+    {
+      "alias": "PySpark",
+      "canonical": "Apache Spark",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "Spark",
+      "canonical": "Apache Spark",
+      "rel_type": "abbreviation",
+      "context_rule": "spark_guarded",
+      "auto_credit": true
+    },
+    {
+      "alias": "Excel",
+      "canonical": "Microsoft Excel",
+      "rel_type": "abbreviation",
+      "context_rule": "excel_guarded",
+      "auto_credit": true
+    },
+    {
+      "alias": "PowerPoint",
+      "canonical": "Microsoft PowerPoint",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "Facebook Ads",
+      "canonical": "Meta Ads",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "3D Printing",
+      "canonical": "Additive Manufacturing (3D Printing)",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "SEO",
+      "canonical": "Search Engine Optimization (SEO)",
+      "rel_type": "abbreviation",
+      "context_rule": "uppercase_or_marketing",
+      "auto_credit": true
+    },
+    {
+      "alias": "SIEM",
+      "canonical": "SIEM",
+      "rel_type": "abbreviation",
+      "context_rule": "uppercase_or_security",
+      "auto_credit": true
+    },
+    {
+      "alias": "ASO",
+      "canonical": "App Store Optimization (ASO)",
+      "rel_type": "abbreviation",
+      "context_rule": "uppercase_or_mobile",
+      "auto_credit": true
+    },
+    {
+      "alias": "WCAG",
+      "canonical": "Web Accessibility (WCAG)",
+      "rel_type": "abbreviation",
+      "context_rule": "uppercase_or_design",
+      "auto_credit": true
+    },
+    {
+      "alias": "FinOps",
+      "canonical": "Cloud Cost Optimization (FinOps)",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "Bloomberg",
+      "canonical": "Bloomberg Terminal",
+      "rel_type": "abbreviation",
+      "context_rule": "bloomberg_guarded",
+      "auto_credit": true
+    },
+    {
+      "alias": "RL",
+      "canonical": "Reinforcement Learning",
+      "rel_type": "abbreviation",
+      "context_rule": "uppercase_or_ml",
+      "auto_credit": true
+    },
+    {
+      "alias": "iOS",
+      "canonical": "iOS Development",
+      "rel_type": "abbreviation",
+      "context_rule": "ios_apple_context",
+      "auto_credit": true
+    },
+    {
+      "alias": "Android",
+      "canonical": "Android Development",
+      "rel_type": "abbreviation",
+      "context_rule": "android_dev_context",
+      "auto_credit": true
+    },
+    {
+      "alias": "REST API",
+      "canonical": "REST APIs",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "Agile",
+      "canonical": "Agile",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "Extract, Transform, Load",
+      "canonical": "ETL",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "Pen Testing",
+      "canonical": "Penetration Testing",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "VAPT",
+      "canonical": "Penetration Testing",
+      "rel_type": "abbreviation",
+      "context_rule": "uppercase_or_security",
+      "auto_credit": true
+    },
+    {
+      "alias": "TCP/IP",
+      "canonical": "Computer Networking",
+      "rel_type": "abbreviation",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    }
+  ],
+  "relations": [
+    {
+      "source": "HTML/CSS",
+      "target": "HTML",
+      "rel_type": "composite_membership",
+      "weight": 0.5,
+      "auto_credit": false
+    },
+    {
+      "source": "HTML/CSS",
+      "target": "CSS",
+      "rel_type": "composite_membership",
+      "weight": 0.5,
+      "auto_credit": false
+    },
+    {
+      "source": "AWS & Cloud Infrastructure",
+      "target": "AWS",
+      "rel_type": "composite_membership",
+      "weight": 0.5,
+      "auto_credit": false
+    },
+    {
+      "source": "Communication & Leadership",
+      "target": "Communication",
+      "rel_type": "composite_membership",
+      "weight": 0.5,
+      "auto_credit": false
+    },
+    {
+      "source": "Communication & Leadership",
+      "target": "Leadership",
+      "rel_type": "composite_membership",
+      "weight": 0.5,
+      "auto_credit": false
+    },
+    {
+      "source": "Data Structures & Algorithms",
+      "target": "Data Structures",
+      "rel_type": "composite_membership",
+      "weight": 0.5,
+      "auto_credit": false
+    },
+    {
+      "source": "Data Structures & Algorithms",
+      "target": "Algorithms",
+      "rel_type": "composite_membership",
+      "weight": 0.5,
+      "auto_credit": false
+    },
+    {
+      "source": "Git & CI/CD",
+      "target": "Git",
+      "rel_type": "composite_membership",
+      "weight": 0.5,
+      "auto_credit": false
+    },
+    {
+      "source": "Git & CI/CD",
+      "target": "CI/CD",
+      "rel_type": "composite_membership",
+      "weight": 0.5,
+      "auto_credit": false
+    },
+    {
+      "source": "SQL & Vector Databases",
+      "target": "SQL",
+      "rel_type": "composite_membership",
+      "weight": 0.5,
+      "auto_credit": false
+    },
+    {
+      "source": "Agile / Scrum",
+      "target": "Agile",
+      "rel_type": "composite_membership",
+      "weight": 0.5,
+      "auto_credit": false
+    },
+    {
+      "source": "Agile",
+      "target": "Scrum",
+      "rel_type": "broader_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Mathematics",
+      "target": "Linear Algebra",
+      "rel_type": "broader_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Mathematics",
+      "target": "Statistics",
+      "rel_type": "broader_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "FDA Regulations",
+      "target": "Regulatory Compliance",
+      "rel_type": "narrower_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "System Architecture",
+      "target": "System Design",
+      "rel_type": "related_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "ETL",
+      "target": "Data Pipelines",
+      "rel_type": "related_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Risk Assessment",
+      "target": "Risk Management",
+      "rel_type": "related_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Scientific Writing",
+      "target": "Technical Writing",
+      "rel_type": "related_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Chartered Financial Analyst (CFA)",
+      "target": "Financial Modeling",
+      "rel_type": "qualification_evidence",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Chartered Financial Analyst (CFA)",
+      "target": "Accounting",
+      "rel_type": "qualification_evidence",
+      "weight": 0.0,
+      "auto_credit": false
+    }
+  ],
+  "career_requirement_rules": {
+    "any::html/css": {
+      "status": "composite",
+      "canonical": "HTML/CSS",
+      "components": [
+        "HTML",
+        "CSS"
+      ],
+      "category": "framework"
+    },
+    "any::gcp": {
+      "status": "alias_resolved",
+      "canonical": "Google Cloud",
+      "category": "cloud"
+    },
+    "any::nlp": {
+      "status": "alias_resolved",
+      "canonical": "Natural Language Processing",
+      "category": "data_science"
+    },
+    "any::excel": {
+      "status": "alias_resolved",
+      "canonical": "Microsoft Excel",
+      "category": "tool"
+    },
+    "any::powerpoint": {
+      "status": "alias_resolved",
+      "canonical": "Microsoft PowerPoint",
+      "category": "tool"
+    },
+    "any::airflow": {
+      "status": "alias_resolved",
+      "canonical": "Apache Airflow",
+      "category": "data_science"
+    },
+    "any::kafka": {
+      "status": "alias_resolved",
+      "canonical": "Apache Kafka",
+      "category": "data_science"
+    },
+    "any::spark": {
+      "status": "alias_resolved",
+      "canonical": "Apache Spark",
+      "category": "data_science"
+    },
+    "any::bloomberg": {
+      "status": "alias_resolved",
+      "canonical": "Bloomberg Terminal",
+      "category": "tool"
+    },
+    "any::facebook ads": {
+      "status": "alias_resolved",
+      "canonical": "Meta Ads",
+      "category": "tool"
+    },
+    "any::3d printing": {
+      "status": "alias_resolved",
+      "canonical": "Additive Manufacturing (3D Printing)",
+      "category": "domain_knowledge"
+    },
+    "any::seo": {
+      "status": "alias_resolved",
+      "canonical": "Search Engine Optimization (SEO)",
+      "category": "domain_knowledge"
+    },
+    "any::app store optimization": {
+      "status": "alias_resolved",
+      "canonical": "App Store Optimization (ASO)",
+      "category": "domain_knowledge"
+    },
+    "any::hugging face": {
+      "status": "alias_resolved",
+      "canonical": "Hugging Face",
+      "category": "framework"
+    },
+    "any::ios": {
+      "status": "alias_resolved",
+      "canonical": "iOS Development",
+      "category": "framework"
+    },
+    "any::android": {
+      "status": "alias_resolved",
+      "canonical": "Android Development",
+      "category": "framework"
+    },
+    "any::medical devices": {
+      "status": "alias_resolved",
+      "canonical": "Medical Devices",
+      "category": "domain_knowledge"
+    },
+    "any::presentation": {
+      "status": "alias_resolved",
+      "canonical": "Presentation Skills",
+      "category": "soft_skill"
+    },
+    "cloud solutions architect::networking": {
+      "status": "resolved",
+      "canonical": "Computer Networking",
+      "category": "cloud"
+    },
+    "cloud solutions architect::security": {
+      "status": "resolved",
+      "canonical": "Information Security",
+      "category": "domain_knowledge"
+    },
+    "cloud solutions architect::cost optimization": {
+      "status": "resolved",
+      "canonical": "Cloud Cost Optimization (FinOps)",
+      "category": "cloud"
+    },
+    "technical writer::editing": {
+      "status": "resolved",
+      "canonical": "Technical Editing",
+      "category": "soft_skill"
+    },
+    "digital marketing manager::social media": {
+      "status": "resolved",
+      "canonical": "Social Media Marketing",
+      "category": "domain_knowledge"
+    },
+    "cybersecurity analyst::forensics": {
+      "status": "resolved",
+      "canonical": "Digital Forensics",
+      "category": "domain_knowledge"
+    },
+    "ux/ui designer::accessibility": {
+      "status": "resolved",
+      "canonical": "Web Accessibility (WCAG)",
+      "category": "domain_knowledge"
+    },
+    "any::cfa": {
+      "status": "flagged_ambiguous_or_non_skill",
+      "entity_type": "certification",
+      "canonical": "Chartered Financial Analyst (CFA)",
+      "reason": "Professional qualification; requires credential verification, not automatic skill score."
+    },
+    "any::industry expertise": {
+      "status": "flagged_ambiguous_or_non_skill",
+      "entity_type": "vague_descriptor",
+      "canonical": "Industry Expertise",
+      "reason": "Vague placeholder; unextractable from resumes without rubric."
+    },
+    "any::programming": {
+      "status": "flagged_ambiguous_or_non_skill",
+      "entity_type": "vague_descriptor",
+      "canonical": "Programming",
+      "reason": "Broad parent concept; use specific languages rather than equating Python==Programming."
+    },
+    "any::publishing": {
+      "status": "flagged_ambiguous_or_non_skill",
+      "entity_type": "domain",
+      "canonical": "Publishing",
+      "reason": "Ambiguous without Scholarly/Academic vs Digital qualification."
+    },
+    "any::simulation": {
+      "status": "flagged_ambiguous_or_non_skill",
+      "entity_type": "skill",
+      "canonical": "Simulation",
+      "reason": "Ambiguous across Robotics/Physics/Monte Carlo/Business Simulation."
+    },
+    "startup founder / entrepreneur::networking": {
+      "status": "flagged_ambiguous_or_non_skill",
+      "entity_type": "soft_skill",
+      "canonical": "Professional Networking",
+      "reason": "Distinct from Computer Networking; interpersonal networking excluded from technical catalog."
+    },
+    "any::compliance": {
+      "status": "flagged_ambiguous_or_non_skill",
+      "entity_type": "domain",
+      "canonical": "Compliance",
+      "reason": "Cloud SOC2/ISO vs Biomedical Regulatory Compliance requires domain scoping."
+    }
+  },
+  "qualifications": [
+    {
+      "name": "Chartered Financial Analyst (CFA)",
+      "short": "CFA",
+      "patterns": [
+        "\\bCFA\\b",
+        "Chartered Financial Analyst"
+      ],
+      "entity_type": "certification"
+    }
+  ]
+}
