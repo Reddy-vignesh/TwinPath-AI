@@ -1,35 +1,42 @@
 # Session Handover — Decision Twin AI (TwinPath AI)
 
-> **Checkpoint Timestamp:** 2026-12-10 15:02 IST (`+05:30`)
-> **Mode:** Stage 4A Released & Verified on `main` (`2339cf6` live; rollback checkpoint `567a8ae`)
+> **Checkpoint Timestamp:** 2026-12-21 23:32 IST (`+05:30`)
+> **Mode:** Stage 4B (`EXP-4` Shared Taxonomy Registry + Chunked Seed Manifest) Released & Verified on `main` (`98d4353` live; rollback checkpoint `2339cf6`)
 
 ---
 
 ## 1. Current Git & Workspace State (`VERIFIED`)
 
 - **GitHub Repository:** `https://github.com/Reddy-vignesh/TwinPath-AI` (Public)
-  - **`main` (Permanent Primary & Production Branch):** Released Stage 4A via PR #3 merge **`2339cf6d2ca3f8ba51693d46fd763a27f865cf36`** (`addf0e1b543252cd0a82d7363970eb0fe4d59257` from `fix/stage4a-critical-correctness`). Prior rollback checkpoint: `567a8ae01486f6c841a5011d926d30a082414ace`.
-  - **PR #3 & `main` CI:** Both passed **`5 / 5`** GitHub Actions jobs (`Backend Lint & Type Check`, `Backend Tests`, `PostgreSQL migration smoke test`, `Frontend Lint and Production Build`, `Docker Build`).
-  - **`fix/stage4a-critical-correctness`, `staging`, & `project_recovery_audit`:** Retained intact pending explicit owner approval to retire/delete.
+  - **`main` (Permanent Primary & Production Branch):** Released Stage 4B via PR #4 merge **`98d4353867932d685265580f37e6a71bba4e8d70`** (`6574f0b46be989e7665dfee24cc31bd3621260f9`, `tree 7c46b270b13901b2dee5c73011dea5482d8fc2f4` from `impl/stage4b-exp4-taxonomy`, superseding Stage 4B.5 candidate `c9f7bc04edd4e28bac523b08d3434ad20d9c2021`). Prior rollback checkpoint: runtime `2339cf6d2ca3f8ba51693d46fd763a27f865cf36` / `main` docs `2d8606bb88bd3ce974c4e28d007f4b1027c10166`.
+  - **PR #4 CI (`50856959430`):** Passed **`5 / 5`** GitHub Actions jobs (`Backend Lint & Type Check`, `Backend Tests`, `PostgreSQL migration smoke test`, `Frontend Lint and Production Build`, `Docker Build`).
+  - **Retained Branches:** `impl/stage4b-exp4-taxonomy`, `fix/stage4a-critical-correctness`, `staging`, and `project_recovery_audit` retained intact pending explicit owner approval to retire/delete.
   - **GitHub Write Auth:** `VERIFIED` via Windows Git Credential Manager.
 
 ---
 
-## 2. Live Production, Render & Supabase State (`VERIFIED` 2026-12-10)
+## 2. Live Production, Render & Supabase State (`VERIFIED` 2026-12-21)
 
 - **Render Production (`twinpath-ai` & `twinpath-backend`):**
-  - `twinpath-ai` (`https://twinpath-ai.onrender.com`): `branch=main`, `autoDeploy=yes`, **`live` at `2339cf6`** (`dep-dcd6shlg1s2s73fkp5q0`; serves `index-DiGOLEIg.js` with `92.97`, H.10 URL, and zero forbidden legacy strings).
-  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=python -m app.server`, `healthCheckPath=/api/v1/health/ready`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`, **`live` at `2339cf6`** (`dep-dcd6shlg1s2s73fkp5j0`; logs show `"Database connection verified"` and `"Catalogs ready"` with `careers created=0 skipped=20`, `skills_added=0`).
+  - `twinpath-ai` (`https://twinpath-ai.onrender.com`): `branch=main`, `autoDeploy=yes`, **`live` at `98d4353`** (`dep-dckmh1jl550s73bdi4n0`, `finishedAt: 2026-12-21T17:57:58Z`; bundle includes `O*NET 31.0`, `ESCO 1.2.1`, `CC BY 4.0`, `92.97`, `LPA`).
+  - `twinpath-backend` (`https://twinpath-backend.onrender.com`): `branch=main`, `autoDeploy=yes`, `startCommand=python -m app.server`, `healthCheckPath=/api/v1/health/ready`, `CORS_ORIGINS=https://twinpath-ai.onrender.com`, **`live` at `98d4353`** (`dep-dckmh1jl550s73bdi4eg`, `finishedAt: 2026-12-21T17:59:37Z`; `0` error logs since `17:58:00Z`).
+- **Pre-Release Private Backup & Restore Test:**
+  - `<private-backups-dir>/twinpath-db-20261221-224401.dump` (`79,101` bytes, `SHA256=884292AC96FC498655E36F8EDBDB86F040DFC24171738559E2045458CCD29B61`, `160` non-comment TOC entries / `19` public tables).
+  - Clean isolated PG17 restore (`--exit-on-error`) verified exact `98/98` skill match, `20` careers, `10` users, `10` `student_profiles`, `38` `user_skills`, `2` `auth_limits`, `0` FK orphans, `19/19` RLS, `0` `anon`/`authenticated` public grants. (Observed existing `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated` inside dump — note for optional future Supabase hardening audit; active table grants remain `0`.)
+- **Archived Chunked Production Seed Manifest (Outside Git):**
+  - `<private-backups-dir>/stage4b6-prod-seed-manifest-20261221.json` (`47,232` bytes).
+  - Retrieved `1` summary + **`19 / 19`** indexed chunks (`hasMore=False`, max chunk log line **`1,375` bytes** `< 2 KB`), `manifest_id=0da4d152-d7fe-4ebe-b701-f132fa5b64e9`, `manifest_type=catalog_skill_seed_v1`, `manifest_sha256=3a98282a7e17fcb97c721cc6cd897494f860e613e4160e700d7fdb224d529e7a` (**verified** via `reconstruct_seed_manifest()`).
+  - Reconciliation vs `pre-stage4b6-skills-snapshot.json`: `PRE=98`, `LIVE=179`, `LOST_PREEXISTING_UUIDS=0`, `ADDED_IDS=81` (exact manifest match), `NAME_CHANGES=0`, `MANIFEST_CAT_UPDATES=73`, `UNEXPECTED_CAT_DIFFS=0`.
 - **Supabase Production Database (`twinpath-db`, PostgreSQL `17.6.1.147`):**
-  - Verified directly via `supabase_mcp`: `alembic_version = cb0432bf2701`; `19/19` public tables with default-deny RLS enabled and `anon_auth_grant_count = 0`; `20` careers, `98` skills, `9` users, `9` profiles, `28` user_skills, `2` auth_limits; `0` FK orphans.
+  - Status: **`ACTIVE_HEALTHY`** (restored from paused `INACTIVE` prior to release).
+  - Post-deploy invariants: `alembic_version=cb0432bf2701`; `19/19` public tables with default-deny RLS enabled and `anon_auth_grants=0`; `20` careers, `179` verified skills, `10` users, `10` `student_profiles`, `38` `user_skills`, `2` `auth_limits`; `0` FK orphans; `0` case-insensitive duplicate skill names.
 - **Verification & Remaining Limitations:**
-  - Read-only production HTTP probes passed (`/api/v1/health`, `/api/v1/health/ready` `9.79 ms`, `/careers` `20`, `/skills/catalog` `98` valid UUIDs + 5-page offset match + `?q=Docker`, fail-closed `401` on protected routes & PostgREST, `404` docs, CORS `200`/`400`).
-  - Live production test-account write smoke checks (`POST /auth/guest`, skill CRUD, resume upload, recommendations, simulations, `DELETE /auth/me`) were withheld per guardrail requiring explicit approval before test-account mutations on production DB; all `14/14` browser E2E scenarios passed on isolated replica (`frontend/tests/e2e_browser_cdp.py`), alongside SQLite `80/80` pytest and PG `17.12` `7/7` verification. Live interactive `password_reset` OTP UI check also remains outstanding.
+  - Read-only production HTTP probes passed: `/api/v1/health` (`200`), `/api/v1/health/ready` (`200`, `13.3 ms` DB latency), `/api/v1/careers` (`200`, `20`), `/api/v1/skills/catalog?limit=200` (`200`, `179/179` valid UUIDs), `?q=GCP -> ["Google Cloud"]`, `?q=r -> ["R"]`, `?q=c -> ["C"]`, `/api/v1/auth/me` (`401`), `/docs` (`404`), CORS allow `200` / deny `400`, frontend `/` (`200`, bundle contains `O*NET 31.0`, `ESCO 1.2.1`, `CC BY 4.0`, `92.97`, `LPA`).
+  - Untested interactively on live production (no production user mutations performed): guest write CRUD/resume/recommendation/simulation/salary/roadmap E2E (covered on isolated replica by `106` backend pytest tests + `15/15` Stage 4B.5 Chrome CDP scenarios + PG17 first-startup/rollback suite), live Google Sign-In re-check, live Registration OTP re-check, and live interactive `password_reset` OTP UI check.
 
 ---
 
-## 3. Stage 4B.5 Final Local Implementation Candidate (`VERIFIED`, NOT MERGED)
+## 3. Exact Next Action
 
-- **Branch:** `impl/stage4b-exp4-taxonomy` (based on `exp/4b2-exp4` @ `761bfd643a0be3d0ace2c691be5505125635543d`, superseding `c645201`).
-- **Canonical `main` & Production:** Untouched (`main` == `origin/main` @ `2d8606bb88bd3ce974c4e28d007f4b1027c10166`; live Render runtime `2339cf6d2ca3f8ba51693d46fd763a27f865cf36`).
-- **Exact Next Action:** Await independent supervisor review of `TwinPath_AI_Stage_4B_Final_Release_Review.zip` and explicit owner release authorization before opening/merging a PR into `main` or executing production rollout. Do **not** proceed to Stage 5 yet.
+- Stage 4B.6 controlled release is **COMPLETE**. Do **not** begin Stage 5 until explicitly authorized by the owner.
+- Optional follow-ups: run an interactive live `password_reset` OTP / guest smoke walkthrough if desired, audit `supabase_admin` default sequence privileges, and confirm whether legacy branches (`impl/stage4b-exp4-taxonomy`, `fix/stage4a-critical-correctness`, `staging`, `project_recovery_audit`) should be retired.

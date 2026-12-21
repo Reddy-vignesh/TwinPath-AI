@@ -1,6 +1,6 @@
 # Development Status — Decision Twin AI (TwinPath AI)
 
-> **Last Verified:** 2026-12-10 | **Primary / Production Branch:** `main` (`2339cf6` deployed live on Render; rollback checkpoint `567a8ae`).
+> **Last Verified:** 2026-12-21 | **Primary / Production Branch:** `main` (`98d4353` deployed live on Render; rollback checkpoint `2339cf6`).
 
 ---
 
@@ -45,17 +45,22 @@
   - **Fix C (Unsupported UI Claims & Hygiene):** Removed static fabricated metrics (`"95% vector accuracy"`, `"+14.2% salary trajectory gain"`, `"Monte Carlo Sandbox Ready"`, `"~3%"`, `"U.S. USD"`, fake GitHub/LinkedIn skill verification/scraping claims) across modals and pages; promoted sanitized `frontend/tests/e2e_browser_cdp.py`.
 - **Pre- & Post-Merge Verification:** Executed SQLite `pytest` (`80 passed`, `75%` branch+stmt coverage), `ruff`/`black`/`mypy` (`0` issues), isolated PostgreSQL `17.12` compatibility/concurrency/savepoint-recovery suite (`7 / 7 passed`), frontend `npm test` (`8 passed`), `oxlint` (`0`), `tsc`, `vite build`, `STAGE4A-FIXED` ASGI HTTP benchmark, `14 / 14` isolated Chrome CDP E2E tests, PR #3 CI (`5 / 5`), `main @ 2339cf6` CI (`5 / 5`), Render `twinpath-ai` & `twinpath-backend` `live` (`2339cf6`), Supabase `twinpath-db` (`cb0432bf2701`, `19/19` RLS, `anon_auth_grant_count = 0`, `0` FK orphans), and read-only production HTTP probes (`98/98` catalog UUIDs, `401` fail-closed auth & PostgREST, `404` docs, CORS `200`/`400`).
 
-## 2C. Stage 4B.3–4B.5 Implementation Candidate (`impl/stage4b-exp4-taxonomy`, NOT YET MERGED)
+## 2C. Stage 4B.3–4B.6 Release Verification (`main @ 98d4353` merging `6574f0b`, 2026-12-21)
 
 - **Selected Architecture:** `EXP-4` (`TaxonomyRegistry` + `FileBackedTaxonomyBackend`, zero DB schema changes; `EXP-2` retained on `exp/4b2-exp2` as future storage alternative).
-- **Stage 4B.5 Supervisor Corrections Implemented:** Strict Option A composite handling (`HTML/CSS=10` alone -> `0`, `HTML=8, CSS=7[, HTML/CSS=10]` -> `7`, zero vector/salary inflation from unconfirmed or redundant composites); global `any::` non-skill vector exclusion (leaving valid `Computer Networking` untouched); exact SQL/API short-query search (`?q=r -> ["R"]`, `?q=c -> ["C"]`); PostgreSQL `SELECT ... FOR UPDATE` guard against concurrent distinct-UUID alias duplicates; explicit `seed_skills_with_report()` change manifest wired into `lifespan.py` for hardened manifest-based rollback; frozen `224`/`216`/`8`/`90` equal-denominator benchmarking.
-- **Verification Basis:** Verified against the final committed SHA of `impl/stage4b-exp4-taxonomy` (exact SHA and SHA-256 manifest recorded in `TwinPath_AI_Stage_4B_Final_Release_Review.zip`, outside Git).
-- **Production Impact:** **Zero** (`main` untouched at `2d8606b`; live Render services remain `2339cf6`).
+- **Stage 4B.5 & 4B.6 Changes Deployed:** Strict Option A composite handling (`HTML/CSS=10` alone -> `0`, `HTML=8, CSS=7[, HTML/CSS=10]` -> `7`, zero vector/salary inflation from unconfirmed or redundant composites); global `any::` non-skill vector exclusion (leaving valid `Computer Networking` untouched); exact SQL/API short-query search (`?q=r -> ["R"]`, `?q=c -> ["C"]`); PostgreSQL `SELECT ... FOR UPDATE` guard against concurrent distinct-UUID alias duplicates; checksummed `< 2 KB` indexed seed manifest chunking (`manifest_id`, `chunk_index`, `chunk_total`, `manifest_sha256`, `manifest_type="catalog_skill_seed_v1"`) wired into `lifespan.py` for tamper-detecting archival & targeted rollback.
+- **Verification Basis (`VERIFIED` 2026-12-21):**
+  - Pre-merge candidate `6574f0b46be989e7665dfee24cc31bd3621260f9` (`tree 7c46b270b13901b2dee5c73011dea5482d8fc2f4`): `pytest` **`106 passed`**, `ruff`/`black`/`mypy` clean, isolated PG `17.12` first-startup & chunked-manifest rollback verified (`max_chunk_line_bytes=1375`, `0` writes on 2nd startup).
+  - Pre-release private backup `twinpath-db-20261221-224401.dump` (`79,101` B, `SHA256=884292AC96FC498655E36F8EDBDB86F040DFC24171738559E2045458CCD29B61`) restored cleanly in isolated PG17 (`--exit-on-error`, exact `98/98` skills, `19/19` RLS, `0` grants, `0` orphans).
+  - PR #4 CI run `50856959430`: **`5 / 5`** jobs passed; merged as **`98d4353867932d685265580f37e6a71bba4e8d70`**.
+  - Render deploys: `twinpath-ai` (`dep-dckmh1jl550s73bdi4n0`) & `twinpath-backend` (`dep-dckmh1jl550s73bdi4eg`) both **`live` at `98d4353`** (`0` error logs since `17:58:00Z`).
+  - Complete chunked production manifest archived privately (`<private-backups-dir>/stage4b6-prod-seed-manifest-20261221.json`): `1` summary + `19/19` chunks (max `1,375` B), `manifest_id=0da4d152-d7fe-4ebe-b701-f132fa5b64e9`, `manifest_sha256=3a98282a7e17fcb97c721cc6cd897494f860e613e4160e700d7fdb224d529e7a` (**verified**); exact reconciliation (`98 -> 179`, `81` inserted, `73` category updates, `0` lost UUIDs, `0` unexpected diffs).
+  - Supabase `twinpath-db` post-deploy: `cb0432bf2701`, `19/19` RLS, `0` `anon`/`authenticated` grants, `20` careers, `179` verified skills, `10` users, `10` `student_profiles`, `38` `user_skills`, `2` `auth_limits`, `0` FK orphans, `0` case-insensitive dupes.
+  - Read-only production HTTP probes: `/health` (`200`), `/health/ready` (`200`, `13.3 ms`), `/careers` (`200`, `20`), `/skills/catalog?limit=200` (`200`, `179/179` valid UUIDs), `?q=GCP -> ["Google Cloud"]`, `?q=r -> ["R"]`, `?q=c -> ["C"]`, `/auth/me` (`401`), `/docs` (`404`), CORS allow `200` / deny `400`, frontend bundle includes `O*NET 31.0`, `ESCO 1.2.1`, `CC BY 4.0`, `92.97`, `LPA`.
 
 ---
 
 ## 3. Current Immediate Priorities
 
-1. Submit `TwinPath_AI_Stage_4B_Implementation_Review.zip` for independent supervisor review and obtain explicit owner authorization before merging `impl/stage4b-exp4-taxonomy` into `main` (which triggers automatic Render production deployments).
-2. Follow the prepared pre-release private `pg_dump` backup, catalog snapshot, idempotent seeding, and separate data rollback procedure during authorized rollout.
-3. Optional: execute live interactive `password_reset` OTP UI check and confirm retirement of merged legacy branches (`fix/stage4a-critical-correctness`, `staging`, `project_recovery_audit`).
+1. Await explicit owner authorization before beginning Stage 5.
+2. Optional: run an interactive live `password_reset` OTP / guest write-smoke walkthrough, audit `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin` on `public` sequences (table grants remain `0`), and confirm retirement of merged legacy branches (`impl/stage4b-exp4-taxonomy`, `fix/stage4a-critical-correctness`, `staging`, `project_recovery_audit`).

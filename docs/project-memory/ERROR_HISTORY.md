@@ -16,9 +16,9 @@
 
 ---
 
-## Resolved in Stage 4B.3–4B.5 (`impl/stage4b-exp4-taxonomy` — Local Candidate, Pending Release Authorization)
+## Resolved in Stage 4B.3–4B.6 (`main @ 98d4353` — Deployed & Verified 2026-12-21)
 
-| ID | Issue | Root Cause | Resolution (`VERIFIED` in Stage 4B.5 tests & PG17 suite) |
+| ID | Issue | Root Cause | Resolution (`VERIFIED` on `main @ 98d4353`) |
 |---|---|---|---|
 | **ERR-STAGE4B-001** | Flagged concepts could receive user-recorded proficiency credit & shift vectors indirectly | `effective_user_level()` returned direct proficiency on `flagged_review`; `FeatureEngineer` encoded `any::` non-skill concepts in student `[32:96]` slice | `effective_user_level()` returns `0` (`flagged_review`); excluded from `SkillGap`, `LearningRoadmap`, `SalaryPredictor`, and (for global `any::` non-skills only) `FeatureEngineer` student vectors while preserving `Computer Networking` and DB records |
 | **ERR-STAGE4B-002** | `HTML/CSS=10` returned `10` (`exact_composite`) and inflated `HTML=8, CSS=7` from `7` -> `10`, plus counted composite `years_experience` in salary & vector | `effective_user_level()` prioritized `direct_comp` and `max(direct_comp, min(levels))`; `SalaryPredictor` accepted `canon_cf` when present | Implemented strict Option A across `TaxonomyRegistry`, `FeatureEngineer`, `SkillGapAnalyzer`, `SalaryPredictor`, `RecommendationEngine`, `WhatIfSimulator`, `LearningRoadmapGenerator`, and `RecommendationExplainer` (`HTML/CSS=10` -> `0`; `HTML=8, CSS=7[, HTML/CSS=10]` -> `7`) |
