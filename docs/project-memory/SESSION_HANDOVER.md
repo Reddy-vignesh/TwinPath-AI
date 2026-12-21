@@ -28,6 +28,8 @@
 
 ---
 
-## 3. Exact Next Action
+## 3. Stage 4B.5 Final Local Implementation Candidate (`VERIFIED`, NOT MERGED)
 
-Stage 4A is complete. Await explicit instruction before beginning **Stage 4B** (or optionally authorize a disposable live guest smoke check / branch cleanup).
+- **Branch:** `impl/stage4b-exp4-taxonomy` (based on `exp/4b2-exp4` @ `761bfd643a0be3d0ace2c691be5505125635543d`, superseding `c645201`).
+- **Canonical `main` & Production:** Untouched (`main` == `origin/main` @ `2d8606bb88bd3ce974c4e28d007f4b1027c10166`; live Render runtime `2339cf6d2ca3f8ba51693d46fd763a27f865cf36`).
+- **Exact Next Action:** Await independent supervisor review of `TwinPath_AI_Stage_4B_Final_Release_Review.zip` and explicit owner release authorization before opening/merging a PR into `main` or executing production rollout. Do **not** proceed to Stage 5 yet.

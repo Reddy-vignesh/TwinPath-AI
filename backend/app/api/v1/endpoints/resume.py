@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.response import success_response
 from app.core.security import TokenPayload, get_current_user
 from app.db.session import get_db
+from app.ml.taxonomy_registry import get_taxonomy_registry
 from app.models.skill import Skill
 
 logger = structlog.get_logger(__name__)
@@ -228,30 +229,19 @@ async def upload_resume(
         if year_match:
             grad_year = int(year_match.group(1))
 
-        # ── 4. Match Taxonomy Skills ──────────────────────────────────────
+        # ── 4. Match Taxonomy Skills (Shared Registry) ──────────────────
         result = await db.execute(select(Skill))
         all_skills = result.scalars().all()
-
-        extracted_text_lower = text_clean.lower()
-        matched_skills_data: list[dict[str, Any]] = []
-
-        for skill in all_skills:
-            pattern = r"(?<![\w+#])" + re.escape(skill.name.lower()) + r"(?![\w+#])"
-            if re.search(pattern, extracted_text_lower):
-                matched_skills_data.append(
-                    {
-                        "skill_id": str(skill.id),
-                        "name": skill.name,
-                        "category": skill.category,
-                        "proficiency_level": None,  # A mention is not proficiency evidence
-                        "source": "Resume mention (unverified)",
-                    }
-                )
+        db_by_name = {s.name.casefold(): s for s in all_skills}
+        matched_skills_data, extracted_qualifications = (
+            get_taxonomy_registry().extract_skills_and_qualifications(text_clean, db_by_name)
+        )
 
         logger.info(
             "Resume Parsed For Verification",
             user_id=str(current_user.sub),
             matched_skills_count=len(matched_skills_data),
+            extracted_qualifications_count=len(extracted_qualifications),
             has_github=bool(github_url),
             has_linkedin=bool(linkedin_url),
         )
@@ -274,6 +264,7 @@ async def upload_resume(
                 },
                 "matched_skills": matched_skills_data,
                 "matched_count": len(matched_skills_data),
+                "extracted_qualifications": extracted_qualifications,
                 "warnings": [
                     "Extraction is unverified. Confirm each field and skill before saving.",
                     "Explicit GPA scales are normalized to 10; scores without a scale are omitted.",

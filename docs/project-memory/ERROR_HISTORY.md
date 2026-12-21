@@ -16,6 +16,18 @@
 
 ---
 
+## Resolved in Stage 4B.3–4B.5 (`impl/stage4b-exp4-taxonomy` — Local Candidate, Pending Release Authorization)
+
+| ID | Issue | Root Cause | Resolution (`VERIFIED` in Stage 4B.5 tests & PG17 suite) |
+|---|---|---|---|
+| **ERR-STAGE4B-001** | Flagged concepts could receive user-recorded proficiency credit & shift vectors indirectly | `effective_user_level()` returned direct proficiency on `flagged_review`; `FeatureEngineer` encoded `any::` non-skill concepts in student `[32:96]` slice | `effective_user_level()` returns `0` (`flagged_review`); excluded from `SkillGap`, `LearningRoadmap`, `SalaryPredictor`, and (for global `any::` non-skills only) `FeatureEngineer` student vectors while preserving `Computer Networking` and DB records |
+| **ERR-STAGE4B-002** | `HTML/CSS=10` returned `10` (`exact_composite`) and inflated `HTML=8, CSS=7` from `7` -> `10`, plus counted composite `years_experience` in salary & vector | `effective_user_level()` prioritized `direct_comp` and `max(direct_comp, min(levels))`; `SalaryPredictor` accepted `canon_cf` when present | Implemented strict Option A across `TaxonomyRegistry`, `FeatureEngineer`, `SkillGapAnalyzer`, `SalaryPredictor`, `RecommendationEngine`, `WhatIfSimulator`, `LearningRoadmapGenerator`, and `RecommendationExplainer` (`HTML/CSS=10` -> `0`; `HTML=8, CSS=7[, HTML/CSS=10]` -> `7`) |
+| **ERR-STAGE4B-003** | HTTP `GET /skills/catalog?q=r` returned 94 skills despite exact short-query alias helper | `SkillCatalogRepository.search()` always OR'd `Skill.name.ilike(f"%{query}%")` | Enforced exact match on `func.lower(Skill.name) == q_cf` for queries `< 3` chars consistently in SQL and `TaxonomyRegistry` (`?q=r -> ["R"]`, `?q=c -> ["C"]`) |
+| **ERR-STAGE4B-004** | Concurrent distinct legacy UUIDs resolving to same canonical skill could bypass `(profile_id, skill_id)` unique index | Canonical alias duplicate check lacked per-profile row lock on PostgreSQL | Added `SELECT ... FOR UPDATE` on `student_profiles` row in `TwinDataService.add_skill()` on PostgreSQL (`201` + `409` verified) |
+| **ERR-STAGE4B-005** | Snapshot-diff rollback (`NOT IN pre_ids AND is_verified=true`) could delete independently added verified catalog rows | `seed_skills()` did not emit exact inserted UUIDs or category-change manifest | Added `seed_skills_with_report()` in `catalog.py` wired into `lifespan.py`; rollback uses `LOCK TABLE ... SHARE ROW EXCLUSIVE`, exact manifest UUIDs, and dynamic `pg_constraint` FK check |
+
+---
+
 ## Resolved on Branch `fix/stage4a-critical-correctness` (2026-12-10 — Pending `main` Merge / Production Deploy)
 
 | ID | Issue | Root Cause | Resolution (`VERIFIED` in Stage 4A tests on local branch) |

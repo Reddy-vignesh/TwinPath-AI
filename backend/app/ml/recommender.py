@@ -20,6 +20,7 @@ import structlog
 from app.ml.explainer import RecommendationExplainer
 from app.ml.feature_engineering import FeatureEngineer
 from app.ml.skill_gap import SkillGapAnalyzer
+from app.ml.taxonomy_registry import get_taxonomy_registry
 from app.ml.vector_store import CareerVectorStore
 
 logger = structlog.get_logger(__name__)
@@ -104,7 +105,6 @@ class RecommendationEngine:
             )
             # Step 3a: Skill gap analysis
             if include_skill_gap:
-                gap = self.skill_gap_analyzer.analyze(user_skills, career_meta)
                 rec["skill_gap"] = gap
 
             # Step 3b: Explainability
@@ -207,7 +207,26 @@ class RecommendationEngine:
         Uses the career's required skills, education, category,
         and work environment to build a representative vector.
         """
+        registry = get_taxonomy_registry()
         skills = {**(career.get("preferred_skills") or {}), **(career.get("required_skills") or {})}
+        title = str(career.get("title") or "")
+        expanded: dict[str, tuple[str, int]] = {}
+        for name, level in skills.items():
+            req = registry.resolve_career_requirement(title, str(name))
+            lvl = int(level) if isinstance(level, (int, float)) else 5
+            if req.get("status") == "composite" and req.get("components"):
+                for comp in req["components"]:
+                    cf = comp.casefold()
+                    prev = expanded.get(cf, (registry.resolve_category(comp), 0))[1]
+                    expanded[cf] = (registry.resolve_category(comp), max(prev, lvl))
+            elif req.get("status") == "flagged_ambiguous_or_non_skill":
+                continue
+            else:
+                canon = req["canonical"]
+                cf = canon.casefold()
+                cat = req.get("category") or registry.resolve_category(canon)
+                prev = expanded.get(cf, (cat, 0))[1]
+                expanded[cf] = (cat, max(prev, lvl))
         return self.feature_engineer.build_vector(
             {
                 "profile": {
@@ -217,8 +236,8 @@ class RecommendationEngine:
                     "preferred_work_style": career.get("work_environment"),
                 },
                 "skills": [
-                    {"name": name, "category": "other", "proficiency_level": level}
-                    for name, level in skills.items()
+                    {"name": cname, "category": cat, "proficiency_level": lvl}
+                    for cname, (cat, lvl) in expanded.items()
                 ],
             }
         )

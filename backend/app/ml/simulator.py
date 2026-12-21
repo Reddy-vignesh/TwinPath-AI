@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import structlog
 
+from app.ml.taxonomy_registry import get_taxonomy_registry
+
 if TYPE_CHECKING:
     from app.ml.recommender import RecommendationEngine
 
@@ -177,15 +179,22 @@ class WhatIfSimulator:
     # ── Mutation Implementations ──────────────────────────────────
 
     def _mut_add_skill(self, profile: dict[str, Any], params: dict[str, Any]) -> None:
+        registry = get_taxonomy_registry()
         skills = profile.setdefault("skills", [])
-        name = params.get("name", "").strip().casefold()
-        if any(s.get("skill", s).get("name", "").strip().casefold() == name for s in skills):
+        raw_name = params.get("name", "").strip()
+        canon_name = registry.canonical_name(raw_name) or raw_name
+        canon_cf = canon_name.casefold()
+        if any(
+            registry.canonical_name(s.get("skill", s).get("name", "")).casefold() == canon_cf
+            for s in skills
+        ):
             self._mut_upgrade_skill(profile, params)
             return
+        cat = params.get("category")
         skills.append(
             {
-                "name": params.get("name", "Unknown"),
-                "category": params.get("category", "other"),
+                "name": canon_name or "Unknown",
+                "category": registry.resolve_category(canon_name, cat),
                 "proficiency_level": params.get("proficiency_level", 5),
                 "years_experience": params.get("years_experience", 0),
                 "is_primary": params.get("is_primary", False),
@@ -193,23 +202,29 @@ class WhatIfSimulator:
         )
 
     def _mut_upgrade_skill(self, profile: dict[str, Any], params: dict[str, Any]) -> None:
-        name = params.get("name", "").strip().casefold()
+        registry = get_taxonomy_registry()
+        canon_cf = registry.canonical_name(params.get("name", "")).casefold()
         new_level = params.get("proficiency_level", 0)
         for skill in profile.get("skills", []):
-            if skill.get("skill", skill).get("name", "").strip().casefold() == name:
+            if (
+                registry.canonical_name(skill.get("skill", skill).get("name", "")).casefold()
+                == canon_cf
+            ):
                 if new_level:
                     skill["proficiency_level"] = new_level
                 if params.get("years_experience") is not None:
                     skill["years_experience"] = params["years_experience"]
                 return
-        # Skill not found — add it as a new skill (graceful fallback)
         self._mut_add_skill(profile, params)
 
     def _mut_remove_skill(self, profile: dict[str, Any], params: dict[str, Any]) -> None:
-        name = params.get("name", "").strip().casefold()
+        registry = get_taxonomy_registry()
+        canon_cf = registry.canonical_name(params.get("name", "")).casefold()
         skills = profile.get("skills", [])
         profile["skills"] = [
-            s for s in skills if s.get("skill", s).get("name", "").strip().casefold() != name
+            s
+            for s in skills
+            if registry.canonical_name(s.get("skill", s).get("name", "")).casefold() != canon_cf
         ]
 
     def _mut_add_certification(self, profile: dict[str, Any], params: dict[str, Any]) -> None:

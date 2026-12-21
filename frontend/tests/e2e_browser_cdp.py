@@ -736,6 +736,28 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                     f"POST /api/v1/simulations -> HTTP {sim_evs[-1]['status']}; rendered NEW PATHS UNLOCKED + TOP PROJECTED ROLE + <Link to='/salary'>",
                 )
 
+                # 12b. About Project modal CC BY 4.0 taxonomy attribution & browser alias search (?q=GCP)
+                await cdp.eval(
+                    "[...document.querySelectorAll('button')].find(b => b.innerText.includes('About Project')).click()"
+                )
+                await cdp.wait_for(
+                    "document.body.innerText.includes('O*NET 31.0') && document.body.innerText.includes('ESCO v1.2.1')",
+                    timeout=10.0,
+                    desc="O*NET 31.0 & ESCO v1.2.1 attribution in ProjectInfoModal",
+                )
+                modal_text = await cdp.eval("document.body.innerText")
+                await cdp.eval("document.querySelector('button[aria-label=\"Close modal\"]').click()")
+                await asyncio.sleep(0.2)
+                gcp_names = await cdp.eval(
+                    "fetch('/api/v1/skills/catalog?q=GCP&limit=50').then(r => r.json()).then(d => (d.data || []).map(x => x.name))"
+                )
+                record(
+                    "15. Taxonomy CC BY 4.0 attribution modal & ?q=GCP alias catalog lookup",
+                    ("O*NET 31.0" in modal_text and "ESCO v1.2.1" in modal_text and "CC BY 4.0" in modal_text)
+                    and ("Google Cloud" in (gcp_names or [])),
+                    f"Modal renders O*NET 31.0 + ESCO v1.2.1 CC BY 4.0 attribution; /skills/catalog?q=GCP -> {gcp_names}",
+                )
+
                 # 13. Logout & Session Isolation
                 await cdp.eval("document.querySelector('button[title=\"Logout\"]').click()")
                 await cdp.wait_for("location.pathname === '/login'", timeout=15.0, desc="Logout redirect to /login")
@@ -807,7 +829,7 @@ def format_markdown_report(results: dict[str, Any]) -> str:
     passed = sum(1 for c in results["checks"] if c["passed"])
     total = len(results["checks"])
     lines = [
-        "# TwinPath AI — Stage 4A Isolated Browser E2E Verification Report",
+        "# TwinPath AI — Stage 4B.3 Isolated Browser E2E Verification Report",
         "",
         f"> **Execution Mode:** Real Headless Browser CDP (`{results.get('chrome_bin', 'chrome')}`) against isolated Vite dev server + ephemeral migrated SQLite FastAPI backend",
         f"> **Result:** **`{passed} / {total}` checks PASSED** · Page JS exceptions: `{len(results['page_errors'])}` · Observed API HTTP events: `{len(results['api_events'])}`",

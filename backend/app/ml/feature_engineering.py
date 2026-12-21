@@ -30,7 +30,7 @@ from app.core.constants import (
     PROFICIENCY_MAX,
     TOTAL_FEATURE_DIM,
 )
-from app.ml.seed_skills import SKILL_SEED
+from app.ml.taxonomy_registry import get_taxonomy_registry
 
 logger = structlog.get_logger(__name__)
 
@@ -206,28 +206,42 @@ class FeatureEngineer:
         if not skills:
             return
 
+        registry = get_taxonomy_registry()
         canonical: dict[str, dict[str, Any]] = {}
-        categories = {name.casefold(): category for name, category, _ in SKILL_SEED}
-        aliases = {
-            "programming": "programming_language",
-            "soft_skills": "soft_skill",
-            "data": "data_science",
-            "engineering": "domain_knowledge",
-        }
         for item in skills:
             skill = item.get("skill", item)
-            name = skill.get("name", "").strip().casefold()
-            if not name:
+            raw_name = skill.get("name", "").strip()
+            if not raw_name:
                 continue
-            category = categories.get(name, skill.get("category", "other"))
-            category = aliases.get(category, category)
-            category = category if category in self.SKILL_CATEGORIES else "other"
+            name = registry.canonical_name(raw_name).casefold()
+            category = registry.resolve_category(name, skill.get("category"))
             row = {**item, "name": name, "category": category}
-            if name not in canonical or row.get("proficiency_level", 0) > canonical[name].get(
-                "proficiency_level", 0
-            ):
+            if name not in canonical:
                 canonical[name] = row
-        skills = sorted(canonical.values(), key=lambda s: s["name"])
+            else:
+                existing = canonical[name]
+                canonical[name] = {
+                    **existing,
+                    "proficiency_level": max(
+                        existing.get("proficiency_level", 0) or 0,
+                        row.get("proficiency_level", 0) or 0,
+                    ),
+                    "years_experience": max(
+                        existing.get("years_experience", 0) or 0,
+                        row.get("years_experience", 0) or 0,
+                    ),
+                    "is_primary": bool(existing.get("is_primary") or row.get("is_primary")),
+                }
+        # Exclude unconfirmed composite records and globally flagged non-skill items from the
+        # numeric student vector so neither can inflate similarity scores indirectly.
+        # Original user records remain untouched in DB storage and skill_gap evidence fields.
+        deduped = {
+            name: row
+            for name, row in canonical.items()
+            if not registry.composite_components(name)
+            and not registry.is_globally_flagged_non_skill(name)
+        }
+        skills = sorted(deduped.values(), key=lambda s: s["name"])
         if not skills:
             return
 

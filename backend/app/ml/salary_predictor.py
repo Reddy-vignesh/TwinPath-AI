@@ -19,6 +19,8 @@ from typing import Any, ClassVar
 
 import structlog
 
+from app.ml.taxonomy_registry import get_taxonomy_registry
+
 logger = structlog.get_logger(__name__)
 
 
@@ -116,12 +118,31 @@ class SalaryPredictor:
         required_degree = self._degree_score(str(career.get("required_education") or "").lower())
         if degree is not None and required_degree is not None:
             factors["education"] = min(degree / required_degree, 1.0)
-        # Skill experience overlaps: do not sum it or dilute it with unrelated skills.
-        relevant = {str(name).strip().casefold() for name in (career.get("required_skills") or {})}
+        registry = get_taxonomy_registry()
+        career_title = str(career.get("title") or "")
+        user_skill_names_cf = {
+            registry.canonical_name(
+                str(s.get("name") or (s.get("skill") or {}).get("name", ""))
+            ).casefold()
+            for s in profile_data.get("skills", [])
+        }
+        relevant: set[str] = set()
+        for req_name in career.get("required_skills") or {}:
+            rule = registry.resolve_career_requirement(career_title, str(req_name))
+            if rule.get("status") == "flagged_ambiguous_or_non_skill":
+                continue
+            if rule.get("status") == "composite" and rule.get("components"):
+                comps_cf = [c.casefold() for c in rule["components"]]
+                if all(c in user_skill_names_cf for c in comps_cf):
+                    relevant.update(comps_cf)
+            else:
+                relevant.add(rule["canonical"].casefold())
         experiences = [
             self._number(s.get("years_experience"))
             for s in profile_data.get("skills", [])
-            if str(s.get("name") or (s.get("skill") or {}).get("name", "")).strip().casefold()
+            if registry.canonical_name(
+                str(s.get("name") or (s.get("skill") or {}).get("name", ""))
+            ).casefold()
             in relevant
         ]
         known_experience = [x for x in experiences if x is not None]

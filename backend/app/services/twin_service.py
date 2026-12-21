@@ -88,14 +88,17 @@ class TwinDataService:
             skill = await self.skill_catalog_repo.get_by_id(data.skill_id)
 
         if not skill and data.skill_name:
-            clean_name = data.skill_name.strip()
+            from app.ml.taxonomy_registry import get_taxonomy_registry
+
+            registry = get_taxonomy_registry()
+            clean_name = registry.canonical_name(data.skill_name.strip())
             skill = await self.skill_catalog_repo.get_by_name(clean_name)
             if not skill:
                 from app.models.skill import Skill
 
                 new_skill = Skill(
                     name=clean_name,
-                    category=data.category or "Other",
+                    category=registry.resolve_category(clean_name, data.category),
                     is_verified=False,
                 )
                 try:
@@ -109,12 +112,31 @@ class TwinDataService:
                 message="Skill not found in catalog. Please specify a valid skill."
             )
 
-        # Check for duplicate
+        # Serialize concurrent canonical alias-equivalent inserts per profile on PostgreSQL
+        if self.session.get_bind().dialect.name == "postgresql":
+            from sqlalchemy import select
+
+            from app.models.profile import StudentProfile
+
+            await self.session.execute(
+                select(StudentProfile.id).where(StudentProfile.id == profile_id).with_for_update()
+            )
+
+        # Check for exact catalog-ID or canonical-alias duplicate on profile
         existing = await self.user_skill_repo.get_by_profile_and_skill(profile_id, skill.id)
         if existing:
             raise ConflictException(
                 message="Skill already exists. Update it explicitly to change proficiency."
             )
+        from app.ml.taxonomy_registry import get_taxonomy_registry
+
+        registry = get_taxonomy_registry()
+        target_canon_cf = registry.canonical_name(skill.name).casefold()
+        for us in await self.user_skill_repo.get_by_profile(profile_id):
+            if us.skill and registry.canonical_name(us.skill.name).casefold() == target_canon_cf:
+                raise ConflictException(
+                    message=f"Equivalent skill '{us.skill.name}' already exists on your profile."
+                )
 
         user_skill = UserSkill(
             profile_id=profile_id,

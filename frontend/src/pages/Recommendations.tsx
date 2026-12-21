@@ -243,7 +243,8 @@ function RecommendationCard({ rec, rank }: { rec: Recommendation; rank: number }
               </div>
               <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.65rem' }}>
                 {gaps.slice(0, 6).map((g, i) => {
-                  const label = g.skill || g.name || 'Required Skill';
+                  const baseLabel = g.skill || g.name || 'Required Skill';
+                  const label = g.requires_confirmation ? `${baseLabel} (confirm proficiency)` : baseLabel;
                   const required = g.required_level || g.preferred_level || 5;
                   const current = g.current_level ?? 0;
                   return (
@@ -251,6 +252,22 @@ function RecommendationCard({ rec, rank }: { rec: Recommendation; rank: number }
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* Flagged / Non-Scored Contextual Requirements */}
+          {(rec.skill_gap?.flagged_requirements?.length ?? 0) > 0 && (
+            <div style={{ background: 'rgba(245, 158, 11, 0.08)', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--warning)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
+                Contextual / Qualification Items (Excluded from Numeric Score)
+              </div>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                {rec.skill_gap?.flagged_requirements?.map((f, idx) => (
+                  <li key={idx} style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                    <strong>{f.skill}</strong>: {f.reason || 'Excluded from automated skill scoring.'}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
