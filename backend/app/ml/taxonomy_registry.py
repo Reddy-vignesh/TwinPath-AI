@@ -689,28 +689,45 @@ class TaxonomyRegistry:
         allowed_clauses = [c for c in clauses if not _EXCLUDED_CLAUSE_RE.search(c)]
         doc_cf = "\n".join(allowed_clauses).casefold()
 
-        candidates: list[tuple[str, str, str, re.Pattern[str]]] = list(
-            self._static_alias_candidates
-        )
-        seen_surface = set(self._static_alias_surfaces_cf)
+        # Lossless substring prefilter: a regex containing re.escape(surface) can only match
+        # if surface appears (case-folded or lowercased) somewhere inside the allowed document.
+        doc_lower = "\n".join(allowed_clauses).lower()
+        candidates: list[tuple[str, str, str, str, re.Pattern[str]]] = []
+        seen_surface: set[str] = set()
+
+        for surface, canonical, rule, pattern in self._static_alias_candidates:
+            scf = surface.casefold()
+            if scf in doc_cf or surface.lower() in doc_lower:
+                candidates.append((surface, canonical, canonical.casefold(), rule, pattern))
+            seen_surface.add(scf)
 
         for name_cf, skill_obj in db_skills_by_name.items():
             if name_cf not in seen_surface:
-                canon = self.canonical_name(skill_obj.name)
-                gate = _AMBIGUOUS_CANONICAL_GATES.get(canon.casefold(), "unconditional")
-                candidates.append(
-                    (skill_obj.name, canon, gate, _compile_surface_pattern(skill_obj.name, gate))
-                )
+                if name_cf in doc_cf or skill_obj.name.lower() in doc_lower:
+                    canon = self.canonical_name(skill_obj.name)
+                    gate = _AMBIGUOUS_CANONICAL_GATES.get(canon.casefold(), "unconditional")
+                    candidates.append(
+                        (
+                            skill_obj.name,
+                            canon,
+                            canon.casefold(),
+                            gate,
+                            _compile_surface_pattern(skill_obj.name, gate),
+                        )
+                    )
                 seen_surface.add(name_cf)
 
         candidates.sort(key=lambda item: (-len(item[0]), item[0].casefold()))
 
         matched_canonicals: dict[str, str] = {}
         for clause in allowed_clauses:
+            clause_cf = clause.casefold()
+            clause_lower = clause.lower()
             occupied: list[tuple[int, int]] = []
-            for surface, canonical, rule, pattern in candidates:
-                canon_cf = canonical.casefold()
+            for surface, canonical, canon_cf, rule, pattern in candidates:
                 if canon_cf in matched_canonicals:
+                    continue
+                if surface.casefold() not in clause_cf and surface.lower() not in clause_lower:
                     continue
                 for m in pattern.finditer(clause):
                     s_idx, e_idx = m.span()
