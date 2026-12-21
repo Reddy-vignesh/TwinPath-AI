@@ -132,11 +132,8 @@ class SalaryPredictor:
             if rule.get("status") == "flagged_ambiguous_or_non_skill":
                 continue
             if rule.get("status") == "composite" and rule.get("components"):
-                canon_cf = rule["canonical"].casefold()
                 comps_cf = [c.casefold() for c in rule["components"]]
-                if canon_cf in user_skill_names_cf:
-                    relevant.add(canon_cf)
-                elif all(c in user_skill_names_cf for c in comps_cf):
+                if all(c in user_skill_names_cf for c in comps_cf):
                     relevant.update(comps_cf)
             else:
                 relevant.add(rule["canonical"].casefold())

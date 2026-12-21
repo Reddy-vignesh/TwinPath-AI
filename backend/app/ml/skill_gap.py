@@ -80,6 +80,12 @@ class SkillGapAnalyzer:
             if match_status == "flagged_review":
                 entry["excluded_from_scoring"] = True
                 entry["entity_type"] = req_info.get("entity_type", "unknown")
+                recorded_flagged = user_skill_map.get(
+                    canon_name.casefold(),
+                    user_skill_map.get(skill_name.strip().casefold()),
+                )
+                if recorded_flagged is not None:
+                    entry["user_recorded_level"] = recorded_flagged
                 entry["reason"] = req_info.get(
                     "reason",
                     "Flagged ambiguous/non-skill requirement excluded from numeric scoring.",
@@ -90,9 +96,27 @@ class SkillGapAnalyzer:
                 entry["confirmed_components"] = [
                     c for c in req_info.get("components", []) if c not in (meta_list or [])
                 ]
+                recorded_comp = user_skill_map.get(canon_name.casefold())
+                if recorded_comp:
+                    entry["confirmation_sources"] = [canon_name]
+                    entry["recorded_composite_level"] = recorded_comp
             elif match_status == "composite_confirmation_required":
                 entry["requires_confirmation"] = True
-                entry["confirmation_sources"] = meta_list or []
+                if req_info.get("status") == "composite":
+                    entry["missing_components"] = meta_list or []
+                    entry["confirmation_sources"] = [canon_name]
+                    recorded_comp = user_skill_map.get(canon_name.casefold())
+                    if recorded_comp:
+                        entry["recorded_composite_level"] = recorded_comp
+                else:
+                    entry["confirmation_sources"] = meta_list or []
+                    recorded_levels = {
+                        src: user_skill_map.get(src.casefold(), 0)
+                        for src in (meta_list or [])
+                        if user_skill_map.get(src.casefold(), 0) > 0
+                    }
+                    if recorded_levels:
+                        entry["recorded_composite_levels"] = recorded_levels
             elif meta_list:
                 entry["missing_components"] = meta_list
             return entry

@@ -232,15 +232,14 @@ class FeatureEngineer:
                     ),
                     "is_primary": bool(existing.get("is_primary") or row.get("is_primary")),
                 }
-        # Prevent duplicate vector credit when user holds both composite and atomic component(s)
-        present_names = set(canonical.keys())
+        # Exclude unconfirmed composite records and globally flagged non-skill items from the
+        # numeric student vector so neither can inflate similarity scores indirectly.
+        # Original user records remain untouched in DB storage and skill_gap evidence fields.
         deduped = {
             name: row
             for name, row in canonical.items()
-            if not (
-                (comps := registry.composite_components(name))
-                and any(comp.casefold() in present_names for comp in comps)
-            )
+            if not registry.composite_components(name)
+            and not registry.is_globally_flagged_non_skill(name)
         }
         skills = sorted(deduped.values(), key=lambda s: s["name"])
         if not skills:

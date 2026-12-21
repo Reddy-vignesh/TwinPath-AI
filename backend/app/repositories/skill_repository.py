@@ -38,11 +38,20 @@ class SkillCatalogRepository(BaseRepository[Skill]):
 
         from app.ml.taxonomy_registry import get_taxonomy_registry
 
+        q_clean = query.strip()
+        q_cf = q_clean.casefold()
+        if not q_clean:
+            return await self.get_all(offset=offset, limit=limit, order_by=Skill.name)
+
         alias_targets = [
             name.casefold()
-            for name in get_taxonomy_registry().matching_canonical_names_for_query(query)
+            for name in get_taxonomy_registry().matching_canonical_names_for_query(q_clean)
         ]
-        condition: ColumnElement[bool] = Skill.name.ilike(f"%{query}%")
+        # Consistent policy with TaxonomyRegistry.matching_canonical_names_for_query:
+        # short queries (<3 chars, e.g. "r", "c", "go") use exact match rather than substring.
+        condition: ColumnElement[bool] = (
+            func.lower(Skill.name) == q_cf if len(q_clean) < 3 else Skill.name.ilike(f"%{q_clean}%")
+        )
         if alias_targets:
             condition = or_(condition, func.lower(Skill.name).in_(alias_targets))
         stmt = select(Skill).where(condition).order_by(Skill.name).offset(offset).limit(limit)

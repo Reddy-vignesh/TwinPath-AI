@@ -113,10 +113,11 @@ def test_composite_html_css_with_only_html_requests_confirmation_no_partial_cred
 
 
 def test_composite_html_css_with_both_components_satisfies_without_double_credit() -> None:
-    """Having both confirmed HTML and CSS meets HTML/CSS conservatively via min(HTML, CSS)."""
+    """Having both HTML=8 and CSS=7 yields 7; redundant HTML/CSS=10 MUST NOT change any score."""
     registry = get_taxonomy_registry()
     fe_engineer = FeatureEngineer()
     analyzer = SkillGapAnalyzer()
+    predictor = SalaryPredictor()
     fe = _career("Full Stack Developer")
 
     lvl, _cat, status, missing = registry.effective_user_level(
@@ -126,14 +127,44 @@ def test_composite_html_css_with_both_components_satisfies_without_double_credit
     assert status == "all_components_met"
     assert missing is None
 
-    # Adding legacy HTML/CSS composite on top of HTML+CSS must NOT double-credit vector or score
+    # Redundant HTML/CSS=10 on top of HTML=8, CSS=7 must stay strictly 7 (exact equality!)
+    lvl_dup, _cat_dup, status_dup, missing_dup = registry.effective_user_level(
+        "HTML/CSS", "Full Stack Developer", {"html": 8, "css": 7, "html/css": 10}
+    )
+    assert lvl_dup == 7
+    assert status_dup == "all_components_met"
+    assert missing_dup is None
+
+    # Conflicting component proficiencies (9 vs 3) + redundant composite 10 -> strictly min (3)
+    lvl_conf, _, status_conf, _ = registry.effective_user_level(
+        "HTML/CSS", "Full Stack Developer", {"html": 9, "css": 3, "html/css": 10}
+    )
+    assert lvl_conf == 3
+    assert status_conf == "all_components_met"
+
+    # Adding legacy HTML/CSS=10 on top of HTML+CSS MUST NOT change vector, match_score, or salary
     skills_atomic = [
-        {"name": "HTML", "proficiency_level": 8, "category": "programming_language"},
-        {"name": "CSS", "proficiency_level": 7, "category": "programming_language"},
+        {
+            "name": "HTML",
+            "proficiency_level": 8,
+            "years_experience": 2,
+            "category": "framework",
+        },
+        {
+            "name": "CSS",
+            "proficiency_level": 7,
+            "years_experience": 1,
+            "category": "framework",
+        },
     ]
     skills_with_dup = [
         *skills_atomic,
-        {"name": "HTML/CSS", "proficiency_level": 8, "category": "framework"},
+        {
+            "name": "HTML/CSS",
+            "proficiency_level": 10,
+            "years_experience": 8,
+            "category": "framework",
+        },
     ]
     vec_atomic = fe_engineer.build_vector({"skills": skills_atomic})
     vec_dup = fe_engineer.build_vector({"skills": skills_with_dup})
@@ -141,9 +172,193 @@ def test_composite_html_css_with_both_components_satisfies_without_double_credit
 
     gap_atomic = analyzer.analyze(skills_atomic, fe)
     gap_dup = analyzer.analyze(skills_with_dup, fe)
-    assert gap_atomic["match_score"] <= gap_dup["match_score"]
+    assert gap_atomic["match_score"] == gap_dup["match_score"]
     # bonus_skills must not list redundant HTML/CSS when HTML & CSS are covered
     assert all(b["skill"] != "html/css" for b in gap_dup["bonus_skills"])
+
+    sal_atomic = predictor.predict({"profile": {}, "skills": skills_atomic}, fe, gap_atomic)
+    sal_dup = predictor.predict({"profile": {}, "skills": skills_with_dup}, fe, gap_dup)
+    assert sal_atomic["predicted_salary_mid"] == sal_dup["predicted_salary_mid"]
+    assert sal_atomic["factors"].get("experience") == sal_dup["factors"].get("experience")
+
+
+def test_composite_only_html_css_grants_zero_effective_proficiency_and_salary_credit() -> None:
+    """Option A: HTML/CSS=10 alone and HTML=8+HTML/CSS=10 grant 0 confirmed effective credit."""
+    registry = get_taxonomy_registry()
+    fe_engineer = FeatureEngineer()
+    analyzer = SkillGapAnalyzer()
+    predictor = SalaryPredictor()
+    fe = _career("Full Stack Developer")
+
+    # 1. HTML/CSS = 10 alone
+    lvl, _cat, status, missing = registry.effective_user_level(
+        "HTML/CSS", "Full Stack Developer", {"html/css": 10}
+    )
+    assert lvl == 0
+    assert status == "composite_confirmation_required"
+    assert missing == ["HTML", "CSS"]
+
+    comp_only = [{"name": "HTML/CSS", "proficiency_level": 10, "years_experience": 6}]
+    gap_comp = analyzer.analyze(comp_only, fe)
+    assert gap_comp["match_score"] == 0.0
+    hc_entry = next(g for g in gap_comp["gaps"] if g["skill"] == "HTML/CSS")
+    assert hc_entry["current_level"] == 0
+    assert hc_entry["requires_confirmation"] is True
+    assert hc_entry["recorded_composite_level"] == 10
+    assert hc_entry["missing_components"] == ["HTML", "CSS"]
+
+    # Student vector must equal empty-skills vector (zero unconfirmed composite similarity credit)
+    vec_comp = fe_engineer.build_vector({"skills": comp_only})
+    vec_empty = fe_engineer.build_vector({"skills": []})
+    assert float(sum(abs(vec_comp - vec_empty))) < 1e-6
+
+    # SalaryPredictor must not count unconfirmed composite years_experience
+    sal_empty = predictor.predict({"profile": {}, "skills": []}, fe, analyzer.analyze([], fe))
+    sal_comp = predictor.predict({"profile": {}, "skills": comp_only}, fe, gap_comp)
+    assert "experience" not in sal_comp["factors"]
+    assert sal_comp["predicted_salary_mid"] == sal_empty["predicted_salary_mid"]
+
+    # 2. Partial component + composite: HTML=8 + HTML/CSS=10 == HTML=8 alone
+    html_only = [{"name": "HTML", "proficiency_level": 8, "years_experience": 2}]
+    html_plus_comp = [*html_only, *comp_only]
+    lvl_p, _, status_p, missing_p = registry.effective_user_level(
+        "HTML/CSS", "Full Stack Developer", {"html": 8, "html/css": 10}
+    )
+    assert lvl_p == 0
+    assert status_p == "partial_composite_unconfirmed"
+    assert missing_p == ["CSS"]
+    assert (
+        float(
+            sum(
+                abs(
+                    fe_engineer.build_vector({"skills": html_only})
+                    - fe_engineer.build_vector({"skills": html_plus_comp})
+                )
+            )
+        )
+        < 1e-6
+    )
+    assert (
+        analyzer.analyze(html_only, fe)["match_score"]
+        == analyzer.analyze(html_plus_comp, fe)["match_score"]
+    )
+
+
+def test_flagged_non_skill_concepts_do_not_shift_vectors_while_valid_skills_stay() -> None:
+    """Global non-skill flagged terms must not shift vectors/rankings; Computer Networking stays."""
+    fe_engineer = FeatureEngineer()
+    engine = RecommendationEngine()
+    careers = [
+        {**dict(c), "id": str(uuid.uuid5(uuid.NAMESPACE_DNS, c["title"]))} for c in CAREER_SEED_DATA
+    ]
+    engine.build_career_index(careers)
+
+    base = {"profile": {}, "skills": [{"name": "Python", "proficiency_level": 7}]}
+    with_flagged = {
+        "profile": {},
+        "skills": [
+            {"name": "Python", "proficiency_level": 7},
+            {"name": "CFA", "proficiency_level": 10, "category": "other"},
+            {"name": "Industry Expertise", "proficiency_level": 9, "category": "other"},
+            {"name": "Programming", "proficiency_level": 9, "category": "other"},
+            {"name": "Publishing", "proficiency_level": 9, "category": "other"},
+            {"name": "Simulation", "proficiency_level": 9, "category": "other"},
+            {"name": "Compliance", "proficiency_level": 9, "category": "other"},
+        ],
+    }
+    vec_base = fe_engineer.build_vector(base)
+    vec_flagged = fe_engineer.build_vector(with_flagged)
+    assert float(sum(abs(vec_base - vec_flagged))) < 1e-6
+
+    r_base = engine.recommend(base, top_k=20)["recommendations"]
+    r_flagged = engine.recommend(with_flagged, top_k=20)["recommendations"]
+    assert [(r["career"]["title"], r["ranking_score"], r["similarity_score"]) for r in r_base] == [
+        (r["career"]["title"], r["ranking_score"], r["similarity_score"]) for r in r_flagged
+    ]
+
+    # Legitimate technical skill Computer Networking must NOT be suppressed
+    with_net = {
+        "profile": {},
+        "skills": [{"name": "Computer Networking", "proficiency_level": 8}],
+    }
+    assert float(sum(abs(fe_engineer.build_vector(with_net)))) > 0.0
+
+
+def test_end_to_end_composite_consistency_across_recs_sim_roadmap_explainer() -> None:
+    """Confirm Option A propagates consistently through Recs, Simulator, Roadmap, and Explainer."""
+    from app.ml.explainer import RecommendationExplainer
+    from app.ml.learning_roadmap import LearningRoadmapGenerator
+
+    engine = RecommendationEngine()
+    careers = [
+        {**dict(c), "id": str(uuid.uuid5(uuid.NAMESPACE_DNS, c["title"]))} for c in CAREER_SEED_DATA
+    ]
+    engine.build_career_index(careers)
+    simulator = WhatIfSimulator(engine)
+    roadmap_gen = LearningRoadmapGenerator()
+    fsd = _career("Full Stack Developer")
+
+    comp_only = {
+        "profile": {"highest_degree": "B.Tech"},
+        "skills": [{"name": "HTML/CSS", "proficiency_level": 10}],
+    }
+    both = {
+        "profile": {"highest_degree": "B.Tech"},
+        "skills": [
+            {"name": "HTML", "proficiency_level": 8},
+            {"name": "CSS", "proficiency_level": 7},
+        ],
+    }
+    both_plus_redundant = {
+        "profile": {"highest_degree": "B.Tech"},
+        "skills": [
+            {"name": "HTML", "proficiency_level": 8},
+            {"name": "CSS", "proficiency_level": 7},
+            {"name": "HTML/CSS", "proficiency_level": 10},
+        ],
+    }
+
+    r_both = next(
+        r
+        for r in engine.recommend(both, top_k=20)["recommendations"]
+        if r["career"]["title"] == "Full Stack Developer"
+    )
+    r_dup = next(
+        r
+        for r in engine.recommend(both_plus_redundant, top_k=20)["recommendations"]
+        if r["career"]["title"] == "Full Stack Developer"
+    )
+    assert r_both["ranking_score"] == r_dup["ranking_score"]
+    assert r_both["similarity_score"] == r_dup["similarity_score"]
+    assert r_both["skill_gap"]["match_score"] == r_dup["skill_gap"]["match_score"]
+
+    # Simulation adding redundant HTML/CSS=10 on top of HTML=8, CSS=7 yields zero score gain
+    sim = simulator.simulate(
+        both,
+        [{"type": "add_skill", "params": {"name": "HTML/CSS", "proficiency_level": 10}}],
+        top_k=20,
+    )
+    sim_fsd = next(
+        r
+        for r in sim["simulated"]["recommendations"]
+        if r["career"]["title"] == "Full Stack Developer"
+    )
+    assert sim_fsd["ranking_score"] == r_both["ranking_score"]
+
+    # Composite-only triggers confirmation hint in roadmap & explainer
+    r_comp = next(
+        r
+        for r in engine.recommend(comp_only, top_k=20)["recommendations"]
+        if r["career"]["title"] == "Full Stack Developer"
+    )
+    rm = roadmap_gen.generate(r_comp["skill_gap"]["gaps"], career_title="Full Stack Developer")
+    hc_rm = [sk for p in rm["phases"] for sk in p["skills"] if sk["skill_name"] == "HTML/CSS"]
+    assert len(hc_rm) == 1 and hc_rm[0]["requires_confirmation"] is True
+    assert hc_rm[0]["current_level"] == 0
+
+    vec_s = engine.feature_engineer.build_vector(comp_only)
+    exp = RecommendationExplainer().explain(vec_s, vec_s, fsd, r_comp["skill_gap"])
+    assert any("HTML/CSS" in s for s in exp["suggestions_to_improve"])
 
 
 @pytest.mark.parametrize(
@@ -349,15 +564,19 @@ async def test_api_resume_unverified_mentions_and_canonical_duplicate_conflict(
     assert guest.status_code == 200, guest.text
     headers = {"Authorization": f"Bearer {guest.json()['data']['access_token']}"}
 
-    # Search catalog via alias ?q=GCP returns Google Cloud, while ?q=r excludes PostgreSQL
+    # Search catalog via HTTP: ?q=GCP -> Google Cloud; short queries use exact match
+    # (?q=r -> ["R"], ?q=c -> ["C"]).
     res_gcp = await client.get("/api/v1/skills/catalog?q=GCP", headers=headers)
     assert res_gcp.status_code == 200
-    assert any(item["name"] == "Google Cloud" for item in res_gcp.json()["data"])
+    assert [item["name"] for item in res_gcp.json()["data"]] == ["Google Cloud"]
 
     res_r = await client.get("/api/v1/skills/catalog?q=r&limit=500", headers=headers)
     assert res_r.status_code == 200
-    # PostgreSQL contains letter 'r' via ilike('%r%'); taxonomy alias helper must exclude it
-    assert "PostgreSQL" not in get_taxonomy_registry().matching_canonical_names_for_query("r")
+    assert [item["name"] for item in res_r.json()["data"]] == ["R"]
+
+    res_c = await client.get("/api/v1/skills/catalog?q=c&limit=500", headers=headers)
+    assert res_c.status_code == 200
+    assert [item["name"] for item in res_c.json()["data"]] == ["C"]
 
     # Add React, then attempt adding ReactJS by name -> 409 canonical duplicate protection
     r1 = await client.post(

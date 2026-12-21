@@ -540,6 +540,23 @@ class TaxonomyRegistry:
                     )
                 )
 
+    def is_globally_flagged_non_skill(self, skill_name: str | None) -> bool:
+        """True only for concepts globally flagged under `any::` (never career-scoped terms)."""
+        raw_cf = (skill_name or "").strip().casefold()
+        if not raw_cf:
+            return False
+        canon_cf = self.canonical_name(skill_name).casefold()
+        for key in (f"any::{raw_cf}", f"any::{canon_cf}"):
+            rule = self.snapshot.career_rules.get(key)
+            if rule and rule.get("status") == "flagged_ambiguous_or_non_skill":
+                return True
+        return any(
+            rule.get("status") == "flagged_ambiguous_or_non_skill"
+            and rule.get("canonical", "").casefold() in {raw_cf, canon_cf}
+            for k, rule in self.snapshot.career_rules.items()
+            if k.startswith("any::")
+        )
+
     def composite_components(self, skill_name: str | None) -> tuple[str, ...]:
         """Return component display names when skill_name (or its canonical) is a composite."""
         canon_cf = self.canonical_name(skill_name).casefold()
@@ -619,18 +636,17 @@ class TaxonomyRegistry:
 
         if rule.get("status") == "composite" and rule.get("components"):
             comps = list(rule["components"])
-            direct_comp = user_skill_map.get(canon_cf, 0)
             levels = [user_skill_map.get(c.casefold(), 0) for c in comps]
             all_met = all(lv > 0 for lv in levels)
-            if direct_comp > 0 and all_met:
-                return max(direct_comp, min(levels)), cat, "exact_composite", None
-            if direct_comp > 0:
-                return direct_comp, cat, "exact_composite", None
+            # Option A (strict): confirmed effective proficiency requires all constituent
+            # component skills. Redundant composite records NEVER inflate or replace min(levels).
             if all_met:
                 return min(levels), cat, "all_components_met", None
             if any(lv > 0 for lv in levels):
                 missing = [c for c, lv in zip(comps, levels, strict=True) if lv == 0]
                 return 0, cat, "partial_composite_unconfirmed", missing
+            if user_skill_map.get(canon_cf, 0) > 0:
+                return 0, cat, "composite_confirmation_required", comps
             return 0, cat, "missing", comps
 
         direct = user_skill_map.get(canon_cf, 0)

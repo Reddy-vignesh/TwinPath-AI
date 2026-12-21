@@ -112,6 +112,16 @@ class TwinDataService:
                 message="Skill not found in catalog. Please specify a valid skill."
             )
 
+        # Serialize concurrent canonical alias-equivalent inserts per profile on PostgreSQL
+        if self.session.get_bind().dialect.name == "postgresql":
+            from sqlalchemy import select
+
+            from app.models.profile import StudentProfile
+
+            await self.session.execute(
+                select(StudentProfile.id).where(StudentProfile.id == profile_id).with_for_update()
+            )
+
         # Check for exact catalog-ID or canonical-alias duplicate on profile
         existing = await self.user_skill_repo.get_by_profile_and_skill(profile_id, skill.id)
         if existing:

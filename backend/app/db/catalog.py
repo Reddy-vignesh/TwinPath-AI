@@ -41,11 +41,21 @@ async def seed_careers(session: AsyncSession, overwrite: bool = False) -> dict[s
     return counts
 
 
-async def seed_skills(session: AsyncSession) -> int:
+async def seed_skills_with_report(session: AsyncSession) -> dict[str, Any]:
+    """Seed canonical skills and return an exact, rollback-safe non-PII change manifest."""
     existing_by_cf = {row.name.casefold(): row for row in await session.scalars(select(Skill))}
+    updated_categories: list[dict[str, str]] = []
     for name, category, _description in SKILL_SEED:
         existing = existing_by_cf.get(name.casefold())
         if existing and existing.is_verified and existing.category != category:
+            updated_categories.append(
+                {
+                    "id": str(existing.id),
+                    "name": existing.name,
+                    "old_category": existing.category,
+                    "new_category": category,
+                }
+            )
             existing.category = category
 
     rows = []
@@ -56,8 +66,25 @@ async def seed_skills(session: AsyncSession) -> int:
             known.add(name.casefold())
     if not rows:
         await session.flush()
-        return 0
+        return {
+            "inserted_count": 0,
+            "inserted_skill_ids": [],
+            "inserted_skill_names": [],
+            "updated_categories": updated_categories,
+            "skipped_existing_count": len(existing_by_cf),
+        }
     stmt = insert_for(session)(Skill).values(rows).on_conflict_do_nothing(index_elements=["name"])
-    inserted = len((await session.scalars(stmt.returning(Skill.id))).all())
+    inserted_rows = (await session.execute(stmt.returning(Skill.id, Skill.name))).all()
     await session.flush()
-    return inserted
+    return {
+        "inserted_count": len(inserted_rows),
+        "inserted_skill_ids": [str(r.id) for r in inserted_rows],
+        "inserted_skill_names": [str(r.name) for r in inserted_rows],
+        "updated_categories": updated_categories,
+        "skipped_existing_count": len(existing_by_cf),
+    }
+
+
+async def seed_skills(session: AsyncSession) -> int:
+    report = await seed_skills_with_report(session)
+    return int(report["inserted_count"])
