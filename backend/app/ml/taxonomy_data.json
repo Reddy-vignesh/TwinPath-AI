@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "4b2.1.0",
+  "taxonomy_version": "4c.1.0",
   "canonical_skills": [
     {
       "name": "A/B Testing",
@@ -244,6 +244,17 @@
       "provenance": "ONET31:2.E.7.b(C)"
     },
     {
+      "name": "C#",
+      "category": "programming_language",
+      "legacy_category": "programming_language",
+      "description": "Object-oriented programming language used in .NET, backend, and game development.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4C_CS_FOUNDATIONS",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
       "name": "C++",
       "category": "programming_language",
       "legacy_category": "programming_language",
@@ -340,6 +351,17 @@
       "is_composite": false,
       "is_verified": true,
       "origin": "STAGE4B2_QUALIFIED_CANONICAL",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Computer Organization",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Hardware organization including CPU datapaths, memory hierarchy, and instruction execution.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4C_CS_FOUNDATIONS",
       "provenance": "UNVERIFIED_MANUAL_CURATION"
     },
     {
@@ -486,6 +508,28 @@
       "provenance": "UNVERIFIED_MANUAL_CURATION"
     },
     {
+      "name": "Database Management Systems",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Design, administration, transactions, and concurrency in database management systems (DBMS).",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4C_CS_FOUNDATIONS",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Database Normalization",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Structuring relational schemas (1NF-BCNF) to reduce redundancy and anomalies.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4C_CS_FOUNDATIONS",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
       "name": "Databricks",
       "category": "cloud",
       "legacy_category": "cloud",
@@ -604,6 +648,17 @@
       "is_composite": false,
       "is_verified": true,
       "origin": "SKILL_SEED_92",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Entity-Relationship Modeling",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Conceptual database modeling using entity-relationship (ER) diagrams.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4C_CS_FOUNDATIONS",
       "provenance": "UNVERIFIED_MANUAL_CURATION"
     },
     {
@@ -737,6 +792,17 @@
       "is_verified": true,
       "origin": "SKILL_SEED_92",
       "provenance": "ONET31:2.E.5.c(Git)"
+    },
+    {
+      "name": "GitHub",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Cloud Git hosting and collaboration platform for code review, issues, and CI/CD.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4C_CS_FOUNDATIONS",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
     },
     {
       "name": "Go",
@@ -1212,6 +1278,17 @@
       "provenance": "ONET31:2.E.6.f(NumPy)"
     },
     {
+      "name": "Operating Systems",
+      "category": "domain_knowledge",
+      "legacy_category": "domain_knowledge",
+      "description": "Process management, scheduling, memory, concurrency, file systems, and I/O.",
+      "entity_type": "domain",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4C_CS_FOUNDATIONS",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
       "name": "Pandas",
       "category": "data_science",
       "legacy_category": "data_science",
@@ -1440,6 +1517,17 @@
       "is_composite": false,
       "is_verified": true,
       "origin": "STAGE4B2_RECONCILED:MISS-72",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "Relational Data Modeling",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Translating business requirements into normalized relational table schemas and keys.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4C_CS_FOUNDATIONS",
       "provenance": "UNVERIFIED_MANUAL_CURATION"
     },
     {
@@ -1674,6 +1762,17 @@
       "provenance": "UNVERIFIED_MANUAL_CURATION"
     },
     {
+      "name": "SQL Query Optimization",
+      "category": "database",
+      "legacy_category": "database",
+      "description": "Indexing, execution plan analysis, and query rewriting for relational performance.",
+      "entity_type": "skill",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4C_CS_FOUNDATIONS",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
       "name": "Stakeholder Management",
       "category": "soft_skill",
       "legacy_category": "soft_skill",
@@ -1869,6 +1968,17 @@
       "is_composite": false,
       "is_verified": true,
       "origin": "STAGE4B2_RECONCILED:MISS-90",
+      "provenance": "UNVERIFIED_MANUAL_CURATION"
+    },
+    {
+      "name": "VS Code",
+      "category": "tool",
+      "legacy_category": "tool",
+      "description": "Visual Studio Code editor for development, debugging, and extensions.",
+      "entity_type": "tool",
+      "is_composite": false,
+      "is_verified": true,
+      "origin": "STAGE4C_CS_FOUNDATIONS",
       "provenance": "UNVERIFIED_MANUAL_CURATION"
     },
     {
@@ -2216,6 +2326,62 @@
       "rel_type": "abbreviation",
       "context_rule": "unconditional",
       "auto_credit": true
+    },
+    {
+      "alias": "OS",
+      "canonical": "Operating Systems",
+      "rel_type": "abbreviation",
+      "context_rule": "os_guarded",
+      "auto_credit": true
+    },
+    {
+      "alias": "Operating System",
+      "canonical": "Operating Systems",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "DBMS",
+      "canonical": "Database Management Systems",
+      "rel_type": "abbreviation",
+      "context_rule": "dbms_guarded",
+      "auto_credit": true
+    },
+    {
+      "alias": "ER Diagrams",
+      "canonical": "Entity-Relationship Modeling",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "ER Diagram",
+      "canonical": "Entity-Relationship Modeling",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "ERD",
+      "canonical": "Entity-Relationship Modeling",
+      "rel_type": "abbreviation",
+      "context_rule": "erd_guarded",
+      "auto_credit": true
+    },
+    {
+      "alias": "Visual Studio Code",
+      "canonical": "VS Code",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
+    },
+    {
+      "alias": "CSharp",
+      "canonical": "C#",
+      "rel_type": "exact_equivalence",
+      "context_rule": "unconditional",
+      "auto_credit": true
     }
   ],
   "relations": [
@@ -2363,6 +2529,111 @@
       "source": "Chartered Financial Analyst (CFA)",
       "target": "Accounting",
       "rel_type": "qualification_evidence",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "CPU Scheduling",
+      "target": "Operating Systems",
+      "rel_type": "narrower_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Interrupt-Driven Design",
+      "target": "Operating Systems",
+      "rel_type": "narrower_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Interrupt-Driven Design",
+      "target": "Embedded Systems",
+      "rel_type": "related_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Pipelining",
+      "target": "Computer Organization",
+      "rel_type": "narrower_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "BFS",
+      "target": "Algorithms",
+      "rel_type": "narrower_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "DFS",
+      "target": "Algorithms",
+      "rel_type": "narrower_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "A* Search",
+      "target": "Algorithms",
+      "rel_type": "narrower_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "GitHub",
+      "target": "Git",
+      "rel_type": "related_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Database Normalization",
+      "target": "Relational Data Modeling",
+      "rel_type": "related_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Database Normalization",
+      "target": "Database Management Systems",
+      "rel_type": "narrower_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Entity-Relationship Modeling",
+      "target": "Relational Data Modeling",
+      "rel_type": "related_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Relational Data Modeling",
+      "target": "Database Management Systems",
+      "rel_type": "narrower_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "SQL Query Optimization",
+      "target": "SQL",
+      "rel_type": "related_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "SQL Query Optimization",
+      "target": "Database Management Systems",
+      "rel_type": "narrower_concept",
+      "weight": 0.0,
+      "auto_credit": false
+    },
+    {
+      "source": "Computer Organization",
+      "target": "Computer Architecture",
+      "rel_type": "related_concept",
       "weight": 0.0,
       "auto_credit": false
     }

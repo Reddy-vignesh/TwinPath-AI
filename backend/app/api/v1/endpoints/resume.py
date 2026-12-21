@@ -7,7 +7,6 @@ and returns structured data for the user to review and verify before saving to t
 import io
 import re
 from typing import Any
-from urllib.parse import urlsplit
 
 import structlog
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -21,6 +20,12 @@ from app.core.security import TokenPayload, get_current_user
 from app.db.session import get_db
 from app.ml.taxonomy_registry import get_taxonomy_registry
 from app.models.skill import Skill
+from app.services.resume_parser import (
+    extract_pdf_links,
+    extract_profile_fields,
+    extract_unmatched_skill_suggestions,
+    separate_contact_and_content_lines,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -98,176 +103,60 @@ async def upload_resume(
             )
 
         extracted_text = await run_in_threadpool(extract_pdf_text, contents)
+        pdf_links = await run_in_threadpool(extract_pdf_links, contents)
 
-        if not extracted_text.strip():
+        if not extracted_text.strip() and not pdf_links:
             raise HTTPException(
                 status_code=400, detail="Could not extract readable text from PDF resume."
             )
 
         text_clean = extracted_text.strip()
-        lines = [line.strip() for line in text_clean.split("\n") if line.strip()]
 
-        # ── 1. Extract Links (GitHub, LinkedIn, Portfolio) ─────────────────
-        github_match = re.search(
-            r"(?:https?://)?(?:www\.)?github\.com/([a-zA-Z0-9_\-]+)", text_clean, re.IGNORECASE
-        )
-        github_url = f"https://github.com/{github_match.group(1)}" if github_match else None
-
-        linkedin_match = re.search(
-            r"(?:https?://)?(?:www\.)?linkedin\.com/in/([a-zA-Z0-9_\-%]+)",
-            text_clean,
-            re.IGNORECASE,
-        )
-        linkedin_url = (
-            f"https://linkedin.com/in/{linkedin_match.group(1)}" if linkedin_match else None
+        # -- 1-3. Extract Links (text + embedded PDF /URI), Identity & Multi-Entry Education --
+        extracted_fields, education_entries, link_sources = extract_profile_fields(
+            text_clean, pdf_links
         )
 
-        portfolio_url = None
-        for candidate in re.findall(r"https?://[^\s<>]+", text_clean, re.IGNORECASE):
-            candidate = candidate.rstrip(".,;)")
-            host = (urlsplit(candidate).hostname or "").lower().removeprefix("www.")
-            if host and not any(
-                host == blocked or host.endswith("." + blocked)
-                for blocked in ["github.com", "linkedin.com", "google.com", "gmail.com"]
-            ):
-                portfolio_url = candidate
-                break
-
-        # ── 2. Extract Personal Info ──────────────────────────────────────
-        email_match = re.search(r"[\w\.-]+@[\w\.-]+\.[a-zA-Z]{2,}", text_clean)
-        extracted_email = email_match.group(0) if email_match else None
-
-        phone_match = re.search(
-            r"(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", text_clean
-        )
-        extracted_phone = phone_match.group(0) if phone_match else None
-
-        # Try to infer name from first line if it looks like a person's name
-        extracted_first_name = None
-        extracted_last_name = None
-        if lines:
-            first_line = lines[0]
-            words = first_line.split()
-            if 1 <= len(words) <= 4 and not any(
-                w in first_line.lower()
-                for w in ["resume", "curriculum", "page", "email", "phone", "http"]
-            ):
-                extracted_first_name = words[0]
-                extracted_last_name = " ".join(words[1:]) if len(words) > 1 else ""
-
-        # ── 3. Extract Academic Profile ───────────────────────────────────
-        # Degree identification
-        highest_degree = None
-        degree_patterns = [
-            (
-                (
-                    "\\b(b\\.?tech(?:nology)?|b\\.?e\\.?|bachelor of technology|bachelor "
-                    "of engineering)\\b"
-                ),
-                "B.Tech",
-                "Undergraduate",
-            ),
-            (r"\b(b\.?sc|bachelor of science)\b", "B.Sc", "Undergraduate"),
-            (r"\b(bca|bachelor of computer applications)\b", "BCA", "Undergraduate"),
-            (r"\b(bba|bachelor of business administration)\b", "BBA", "Undergraduate"),
-            (
-                r"\b(m\.?tech(?:nology)?|m\.?e\.?|master of technology|master of engineering)\b",
-                "M.Tech",
-                "Postgraduate",
-            ),
-            (r"\b(mca|master of computer applications)\b", "MCA", "Postgraduate"),
-            (r"\b(mba|master of business administration)\b", "MBA", "Postgraduate"),
-            (r"\b(m\.?sc|master of science)\b", "M.Sc", "Postgraduate"),
-            (r"\b(ph\.?d|doctor of philosophy)\b", "Ph.D", "PhD"),
-            (r"\b(diploma)\b", "Polytechnic Diploma", "Diploma"),
-        ]
-
-        education_level = None
-        degree_rank = {"Diploma": 1, "Undergraduate": 2, "Postgraduate": 3, "PhD": 4}
-        degree_patterns.sort(key=lambda item: degree_rank[item[2]], reverse=True)
-        for pattern, deg_name, lvl in degree_patterns:
-            if re.search(pattern, text_clean, re.IGNORECASE):
-                highest_degree = deg_name
-                education_level = lvl
-                break
-
-        # Major extraction
-        major = None
-        major_patterns = [
-            (r"\bcomputer science(?: and engineering)?\b", "Computer Science and Engineering"),
-            (r"\bdata science\b", "Data Science & Analytics"),
-            (r"\bartificial intelligence\b", "Artificial Intelligence & Machine Learning"),
-            (r"\binformation technology\b", "Information Technology"),
-            (r"\belectronics(?: and communication)?\b", "Electronics & Communication Engineering"),
-            (r"\belectrical(?: and electronics)?\b", "Electrical & Electronics Engineering"),
-            (r"\bmechanical engineering\b", "Mechanical Engineering"),
-        ]
-        for pattern, maj_name in major_patterns:
-            if re.search(pattern, text_clean, re.IGNORECASE):
-                major = maj_name
-                break
-
-        # CGPA extraction
-        cgpa = None
-        cgpa_match = re.search(
-            r"\b(?:cgpa|gpa)[:\s]*([0-9]+(?:\.[0-9]+)?)\s*/\s*(10|4)(?![\d.])",
-            text_clean,
-            re.IGNORECASE,
-        )
-        if cgpa_match:
-            val, scale = map(float, cgpa_match.groups())
-            if 0 <= val <= scale:
-                cgpa = round(val / scale * 10, 2)
-
-        # Avoid turning an arbitrary employment/start date into graduation year.
-        grad_year = None
-        year_match = re.search(
-            r"\b(?:graduation|graduated|expected graduation)\s*[:\-]?\s*(20\d{2})\b",
-            text_clean,
-            re.IGNORECASE,
-        )
-        if year_match:
-            grad_year = int(year_match.group(1))
+        # Separate contact/header lines and mask URLs/emails before matching skills
+        _, skill_text = separate_contact_and_content_lines(text_clean)
 
         # ── 4. Match Taxonomy Skills (Shared Registry) ──────────────────
+        registry = get_taxonomy_registry()
         result = await db.execute(select(Skill))
         all_skills = result.scalars().all()
         db_by_name = {s.name.casefold(): s for s in all_skills}
-        matched_skills_data, extracted_qualifications = (
-            get_taxonomy_registry().extract_skills_and_qualifications(text_clean, db_by_name)
+        matched_skills_data, extracted_qualifications = registry.extract_skills_and_qualifications(
+            skill_text, db_by_name
+        )
+        unmatched_skill_suggestions = extract_unmatched_skill_suggestions(
+            skill_text, matched_skills_data, extracted_qualifications, registry
         )
 
         logger.info(
             "Resume Parsed For Verification",
             user_id=str(current_user.sub),
             matched_skills_count=len(matched_skills_data),
+            unmatched_suggestions_count=len(unmatched_skill_suggestions),
+            education_entries_count=len(education_entries),
             extracted_qualifications_count=len(extracted_qualifications),
-            has_github=bool(github_url),
-            has_linkedin=bool(linkedin_url),
+            has_github=bool(extracted_fields["github_url"]),
+            has_linkedin=bool(extracted_fields["linkedin_url"]),
         )
 
         return success_response(
             data={
-                "extracted_fields": {
-                    "first_name": extracted_first_name,
-                    "last_name": extracted_last_name,
-                    "email": extracted_email,
-                    "phone": extracted_phone,
-                    "github_url": github_url,
-                    "linkedin_url": linkedin_url,
-                    "portfolio_url": portfolio_url,
-                    "education_level": education_level,
-                    "highest_degree": highest_degree,
-                    "current_major": major,
-                    "current_cgpa": cgpa,
-                    "graduation_year": grad_year,
-                },
+                "extracted_fields": extracted_fields,
+                "education_entries": education_entries,
+                "link_sources": link_sources,
                 "matched_skills": matched_skills_data,
                 "matched_count": len(matched_skills_data),
+                "unmatched_skill_suggestions": unmatched_skill_suggestions,
                 "extracted_qualifications": extracted_qualifications,
                 "warnings": [
                     "Extraction is unverified. Confirm each field and skill before saving.",
                     "Explicit GPA scales are normalized to 10; scores without a scale are omitted.",
+                    "Percentages are preserved on a 100-point scale and never converted to CGPA.",
+                    "Embedded PDF hyperlinks are validated as HTTP/HTTPS only and never visited.",
                 ],
             },
             message=(

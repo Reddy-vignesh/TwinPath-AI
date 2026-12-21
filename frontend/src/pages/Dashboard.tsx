@@ -142,11 +142,11 @@ export default function Dashboard() {
       {/* 4-Column KPI Grid (High Data Density) */}
       <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem' }}>
         
-        {/* KPI 1: Twin Fidelity */}
-        <div className="card" style={{ padding: '1.15rem', position: 'relative', overflow: 'hidden' }}>
+        {/* KPI 1: Profile Completeness */}
+        <div className="card" style={{ padding: '1.15rem', position: 'relative', overflow: 'hidden' }} title="Weighted percentage of filled profile sections — not a measure of AI prediction accuracy.">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
             <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              TWIN FIDELITY
+              PROFILE COMPLETENESS
             </span>
             <Cpu size={14} color="var(--text-muted)" />
           </div>
@@ -155,8 +155,8 @@ export default function Dashboard() {
               {Math.round(completeness * 100)}%
             </span>
             {completeness > 0 && (
-              <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--success)', background: 'rgba(16, 185, 129, 0.12)', padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-sm)', display: 'inline-flex', alignItems: 'center', gap: '0.15rem' }}>
-                <span>▲</span> Calibrated
+              <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: completeness >= 0.8 ? 'var(--success)' : 'var(--text-secondary)', background: completeness >= 0.8 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(148, 163, 184, 0.12)', padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-sm)' }}>
+                {completeness >= 0.8 ? 'Well Filled' : 'In Progress'}
               </span>
             )}
           </div>
@@ -168,7 +168,7 @@ export default function Dashboard() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
             <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: completeness >= 0.5 ? 'var(--success)' : 'var(--warning)', display: 'inline-block' }} />
-            <span>{completeness >= 0.5 ? 'Profile Evidenced' : completeness > 0 ? 'Partial Profile Coverage' : 'Pending Profile Setup'}</span>
+            <span>{completeness >= 0.5 ? 'Profile sections filled (not accuracy)' : completeness > 0 ? 'Partial profile coverage' : 'Pending profile setup'}</span>
           </div>
         </div>
 

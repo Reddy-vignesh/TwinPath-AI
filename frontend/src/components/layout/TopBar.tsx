@@ -89,6 +89,7 @@ export default function TopBar({ isSidebarCollapsed = false, onToggleSidebar }: 
 
         {/* Completeness Badge (Crisp Data Pill) */}
         <div 
+          title="Weighted percentage of filled profile sections — does not measure AI prediction accuracy."
           style={{ 
             display: 'flex', 
             alignItems: 'center', 
@@ -96,12 +97,13 @@ export default function TopBar({ isSidebarCollapsed = false, onToggleSidebar }: 
             background: isComplete ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)',
             padding: '0.35rem 0.75rem',
             borderRadius: 'var(--radius-md)',
-            border: `1px solid ${isComplete ? 'rgba(16, 185, 129, 0.25)' : 'rgba(245, 158, 11, 0.25)'}`
+            border: `1px solid ${isComplete ? 'rgba(16, 185, 129, 0.25)' : 'rgba(245, 158, 11, 0.25)'}`,
+            cursor: 'help'
           }}
         >
           <Sparkles size={13} color={isComplete ? 'var(--success)' : 'var(--warning)'} />
           <span style={{ fontSize: '0.78125rem', fontWeight: 600, color: isComplete ? 'var(--success)' : 'var(--warning)' }}>
-            Fidelity {Math.round(completeness * 100)}%
+            Completeness {Math.round(completeness * 100)}%
           </span>
         </div>
 

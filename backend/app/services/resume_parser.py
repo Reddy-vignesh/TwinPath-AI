@@ -1,0 +1,685 @@
+"""Structured PDF Resume Parsing Helpers (Stage 4C).
+
+Handles:
+- Bounded safe extraction of embedded PDF /Link /URI annotations (never visits URLs)
+- Contact/header line separation so name initials/emails/URLs cannot pollute skills
+- Multi-entry education extraction (institution, degree, major, score/scale, dates, status)
+- Uncataloged technical skill/topic review candidates from explicit skills/coursework lines
+"""
+
+from __future__ import annotations
+
+import io
+import re
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
+
+import structlog
+from pypdf import PdfReader
+
+if TYPE_CHECKING:
+    from app.ml.taxonomy_registry import TaxonomyRegistry
+
+logger = structlog.get_logger(__name__)
+
+MAX_ANNOTATIONS = 500
+MAX_URI_LEN = 2048
+
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}")
+_URL_RE = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
+_PHONE_RE = re.compile(r"(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}")
+_GITHUB_RE = re.compile(
+    r"(?:https?://)?(?:www\.)?github\.com/([a-zA-Z0-9][a-zA-Z0-9_\-]{0,38})(?:[/?#]|$)",
+    re.IGNORECASE,
+)
+_LINKEDIN_RE = re.compile(
+    r"(?:https?://)?(?:www\.)?linkedin\.com/in/([a-zA-Z0-9_\-%]{1,100})(?:[/?#]|$)",
+    re.IGNORECASE,
+)
+_BLOCKED_PORTFOLIO_HOSTS = frozenset(
+    {"github.com", "linkedin.com", "google.com", "gmail.com", "outlook.com", "yahoo.com"}
+)
+
+_SECTION_HEADER_RE = re.compile(
+    r"^\s*(?:education|academic(?:\s+background|\s+qualifications|\s+history)?|"
+    r"experience|work\s+experience|professional\s+experience|employment|"
+    r"projects|academic\s+projects|personal\s+projects|"
+    r"skills|technical\s+skills|core\s+skills|core\s+cs|"
+    r"summary|professional\s+summary|profile|objective|"
+    r"certifications|achievements|awards|publications|interests|languages|tools|"
+    r"leadership(?:\s*&\s*collaboration)?|volunteer(?:ing)?|activities|coursework|"
+    r"references)\s*:?\s*$",
+    re.IGNORECASE,
+)
+_EDUCATION_HEADER_RE = re.compile(
+    r"^\s*(?:education|academic(?:\s+background|\s+qualifications|\s+history)?)\s*:?\s*$",
+    re.IGNORECASE,
+)
+_SKILLS_LINE_RE = re.compile(
+    r"^\s*(?:core\s+|technical\s+|programming\s+|relevant\s+|other\s+)?"
+    r"(?:skills|languages|technologies|tools(?:\s*&\s*databases)?|frameworks|"
+    r"stack|tech\s+stack|core\s+cs|domains|databases|coursework(?:\s+topics)?|"
+    r"relevant\s+coursework)\s*:\s*(.+)$",
+    re.IGNORECASE,
+)
+_INSTITUTION_HINT_RE = re.compile(
+    r"\b(?:university|institute\s+of\s+science\s+and\s+technology|institute\s+of\s+technology|"
+    r"institute\s+of\s+engineering|institute\s+of\s+management|institute|college|school|"
+    r"academy|polytechnic|iit|nit|iiit|bits|vit|srm|nsit|dtu|mit|stanford)\b",
+    re.IGNORECASE,
+)
+_DEGREE_PATTERNS: tuple[tuple[str, str, str], ...] = (
+    (r"\b(ph\.?d|doctor of philosophy)\b", "Ph.D", "PhD"),
+    (r"\b(m\.?tech(?:nology)?|master of technology)\b", "M.Tech", "Postgraduate"),
+    (r"\b(m\.?e\.?|master of engineering)\b", "M.E.", "Postgraduate"),
+    (r"\b(m\.?sc|master of science)\b", "M.Sc", "Postgraduate"),
+    (r"\b(mca|master of computer applications)\b", "MCA", "Postgraduate"),
+    (r"\b(mba|master of business administration)\b", "MBA", "Postgraduate"),
+    (r"\b(b\.?tech(?:nology)?|bachelor of technology)\b", "B.Tech", "Undergraduate"),
+    (r"\b(b\.?e\.?|bachelor of engineering)\b", "B.E.", "Undergraduate"),
+    (r"\b(b\.?sc|bachelor of science)\b", "B.Sc", "Undergraduate"),
+    (r"\b(bca|bachelor of computer applications)\b", "BCA", "Undergraduate"),
+    (r"\b(bba|bachelor of business administration)\b", "BBA", "Undergraduate"),
+    (r"\b(b\.?com|bachelor of commerce)\b", "B.Com", "Undergraduate"),
+    (r"\b(b\.?a\.?|bachelor of arts)\b", "B.A.", "Undergraduate"),
+    (r"\b(polytechnic\s+diploma|diploma)\b", "Polytechnic Diploma", "Diploma"),
+    (
+        r"\b(class\s+xii|12th|higher\s+secondary|hsc|senior\s+secondary|intermediate)\b",
+        "Class XII",
+        "High School",
+    ),
+    (r"\b(class\s+x\b|10th|secondary\s+school|sslc|ssc|matriculation)\b", "Class X", "High School"),
+)
+_LEVEL_RANK = {"High School": 1, "Diploma": 2, "Undergraduate": 3, "Postgraduate": 4, "PhD": 5}
+
+_MAJOR_PATTERNS: tuple[tuple[str, str], ...] = (
+    (r"\bcomputer science(?:\s+and\s+engineering)?\b|\bcse\b", "Computer Science and Engineering"),
+    (r"\bdata science(?:\s*&\s*analytics)?\b", "Data Science & Analytics"),
+    (
+        r"\bartificial intelligence(?:\s*(?:and|&)\s*machine learning)?\b",
+        "Artificial Intelligence & Machine Learning",
+    ),
+    (r"\binformation technology\b", "Information Technology"),
+    (
+        r"\belectronics(?:\s*(?:and|&)\s*communication(?:\s+engineering)?)?\b",
+        "Electronics & Communication Engineering",
+    ),
+    (
+        r"\belectrical(?:\s*(?:and|&)\s*electronics(?:\s+engineering)?)?\b",
+        "Electrical & Electronics Engineering",
+    ),
+    (r"\bmechanical engineering\b", "Mechanical Engineering"),
+    (r"\bcivil engineering\b", "Civil Engineering"),
+)
+_CGPA_WITH_SCALE_RE = re.compile(
+    r"\b(?:cgpa|gpa)[:\s]*([0-9]+(?:\.[0-9]+)?)\s*/\s*(10|4)(?![\d.])",
+    re.IGNORECASE,
+)
+_PERCENT_RE = re.compile(
+    r"(?:percentage|score|marks)?[:\s]*([0-9]{1,3}(?:\.[0-9]+)?)\s*%",
+    re.IGNORECASE,
+)
+_DATE_RANGE_RE = re.compile(
+    r"\b((?:19|20)\d{2})\s*(?:[-\u2013\u2014]|to)\s*((?:19|20)\d{2}|present|current|ongoing|expected)\b",
+    re.IGNORECASE,
+)
+_GRAD_YEAR_RE = re.compile(
+    r"\b(?:expected\s+graduation|expected|graduation|graduated)\s*[:\-]?\s*((?:19|20)\d{2})\b",
+    re.IGNORECASE,
+)
+_SINGLE_YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
+_STATUS_PURSUING_RE = re.compile(
+    r"\b(?:pursuing|present|current|ongoing|expected)\b", re.IGNORECASE
+)
+_STATUS_COMPLETED_RE = re.compile(r"\b(?:completed|graduated|passed)\b", re.IGNORECASE)
+
+_UNMATCHED_STOPWORDS = frozenset(
+    {
+        "and",
+        "or",
+        "with",
+        "using",
+        "strong",
+        "basic",
+        "advanced",
+        "intermediate",
+        "beginner",
+        "expert",
+        "languages",
+        "tools",
+        "databases",
+        "domains",
+        "frameworks",
+        "technologies",
+        "skills",
+        "core cs",
+        "coursework",
+        "topics",
+        "concepts",
+        "etc",
+        "other",
+        "none",
+        "general",
+        "programming",
+        "coding",
+        "software",
+        "computer",
+    }
+)
+
+
+def validate_safe_link_url(raw: str | None) -> str | None:
+    """Validate an absolute http/https URL without credentials. Never fetches the URL."""
+    if not raw or not isinstance(raw, str):
+        return None
+    cleaned = raw.strip().rstrip(".,;)>]")
+    if not cleaned or len(cleaned) > MAX_URI_LEN:
+        return None
+    try:
+        parsed = urlsplit(cleaned)
+    except ValueError:
+        return None
+    if (
+        parsed.scheme.lower() not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+    ):
+        return None
+    return cleaned
+
+
+def extract_pdf_links(contents: bytes) -> list[str]:
+    """Safely extract embedded /Link /URI annotations from PDF pages (never raises)."""
+    found: list[str] = []
+    seen: set[str] = set()
+    try:
+        reader = PdfReader(io.BytesIO(contents))
+        if reader.is_encrypted:
+            return []
+        inspected = 0
+        for page in reader.pages:
+            annots = page.get("/Annots")
+            if not annots:
+                continue
+            try:
+                annot_list = annots.get_object()
+            except Exception as err:
+                logger.debug("pdf_annots_list_skipped", error_type=type(err).__name__)
+                continue
+            if not isinstance(annot_list, (list, tuple)):
+                continue
+            for ref in annot_list:
+                inspected += 1
+                if inspected > MAX_ANNOTATIONS:
+                    return found
+                try:
+                    annot = ref.get_object()
+                except Exception as err:
+                    logger.debug("pdf_annot_skipped", error_type=type(err).__name__)
+                    continue
+                if not hasattr(annot, "get") or annot.get("/Subtype") != "/Link":
+                    continue
+                action = annot.get("/A")
+                if not action:
+                    continue
+                try:
+                    action_obj = action.get_object()
+                except Exception as err:
+                    logger.debug("pdf_action_skipped", error_type=type(err).__name__)
+                    continue
+                if not hasattr(action_obj, "get") or action_obj.get("/S") != "/URI":
+                    continue
+                uri_raw = action_obj.get("/URI")
+                safe = validate_safe_link_url(str(uri_raw) if uri_raw is not None else None)
+                if safe and safe.casefold() not in seen:
+                    seen.add(safe.casefold())
+                    found.append(safe)
+    except Exception:
+        return found
+    return found
+
+
+def _extract_links(
+    text: str, pdf_links: list[str]
+) -> tuple[str | None, str | None, str | None, dict[str, str]]:
+    """Combine embedded PDF annotations and visible URLs without visiting any link."""
+    github_url: str | None = None
+    linkedin_url: str | None = None
+    portfolio_url: str | None = None
+    sources: dict[str, str] = {}
+
+    candidates: list[tuple[str, str]] = []
+    for u in pdf_links:
+        safe = validate_safe_link_url(u)
+        if safe:
+            candidates.append((safe, "pdf_annotation"))
+    for raw in _URL_RE.findall(text):
+        safe = validate_safe_link_url(raw)
+        if safe:
+            candidates.append((safe, "text"))
+
+    # Also allow bare github.com/handle or linkedin.com/in/handle in text
+    for m in _GITHUB_RE.finditer(text):
+        candidates.append((f"https://github.com/{m.group(1)}", "text"))
+    for m in _LINKEDIN_RE.finditer(text):
+        candidates.append((f"https://linkedin.com/in/{m.group(1)}", "text"))
+
+    for url, origin in candidates:
+        gm = _GITHUB_RE.search(url)
+        if gm and not github_url:
+            github_url = f"https://github.com/{gm.group(1)}"
+            sources["github_url"] = origin
+            continue
+        lm = _LINKEDIN_RE.search(url)
+        if lm and not linkedin_url:
+            linkedin_url = f"https://linkedin.com/in/{lm.group(1)}"
+            sources["linkedin_url"] = origin
+            continue
+        host = (urlsplit(url).hostname or "").lower().removeprefix("www.")
+        if (
+            host
+            and not portfolio_url
+            and not any(host == b or host.endswith("." + b) for b in _BLOCKED_PORTFOLIO_HOSTS)
+        ):
+            portfolio_url = url
+            sources["portfolio_url"] = origin
+
+    return github_url, linkedin_url, portfolio_url, sources
+
+
+def _looks_like_person_name_line(line: str) -> bool:
+    stripped = line.strip()
+    if not stripped or ":" in stripped or "|" in stripped or "@" in stripped:
+        return False
+    if _SECTION_HEADER_RE.match(stripped) or _INSTITUTION_HINT_RE.search(stripped):
+        return False
+    if re.search(r"\d", stripped):
+        return False
+    words = stripped.split()
+    if not (1 <= len(words) <= 5):
+        return False
+    low = stripped.lower()
+    if any(
+        bad in low
+        for bad in (
+            "resume",
+            "curriculum",
+            "vitae",
+            "page",
+            "email",
+            "phone",
+            "http",
+            "skills",
+            "python",
+            "java",
+            "c++",
+            "c#",
+            "sql",
+        )
+    ):
+        return False
+    # Typical person name tokens: capitalized words or single-letter initials like "A." / "C."
+    return all(re.match(r"^[A-Z](?:\.|[a-zA-Z'\-]{1,})$", w) for w in words)
+
+
+def separate_contact_and_content_lines(text: str) -> tuple[list[str], str]:
+    """Identify header/contact lines so name initials, emails, and URLs do not leak into skills."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    header_lines: list[str] = []
+    content_lines: list[str] = []
+    in_header = True
+
+    for idx, line in enumerate(lines):
+        if _SECTION_HEADER_RE.match(line) or _SKILLS_LINE_RE.match(line):
+            in_header = False
+            content_lines.append(line)
+            continue
+
+        is_pure_contact = bool(
+            _EMAIL_RE.search(line)
+            and len(re.sub(r"[\s|•,;·\-/()0-9+]", "", _EMAIL_RE.sub("", _URL_RE.sub("", line))))
+            < 24
+        )
+        if idx == 0 and _looks_like_person_name_line(line):
+            header_lines.append(line)
+            continue
+        if in_header and idx <= 3 and (_looks_like_person_name_line(line) or is_pure_contact):
+            header_lines.append(line)
+            continue
+        if (
+            in_header
+            and idx <= 3
+            and (
+                _PHONE_RE.search(line)
+                or _URL_RE.search(line)
+                or _GITHUB_RE.search(line)
+                or _LINKEDIN_RE.search(line)
+            )
+            and not any(
+                kw in line.lower()
+                for kw in (
+                    "built",
+                    "developed",
+                    "implemented",
+                    "skills",
+                    "cgpa",
+                    "b.tech",
+                    "m.tech",
+                )
+            )
+        ):
+            header_lines.append(line)
+            continue
+
+        in_header = False
+        # Mask emails and URLs inside remaining lines so handles never trigger false skills
+        cleaned = _EMAIL_RE.sub(" ", line)
+        cleaned = _URL_RE.sub(" ", cleaned)
+        cleaned = _GITHUB_RE.sub(" ", cleaned)
+        cleaned = _LINKEDIN_RE.sub(" ", cleaned)
+        if cleaned.strip():
+            content_lines.append(cleaned.strip())
+
+    return header_lines, "\n".join(content_lines)
+
+
+def _clean_institution_name(raw_line: str) -> str:
+    # Split off trailing pipe-separated metadata (dates/scores/location)
+    part = re.split(r"\s+\|\s+", raw_line.strip())[0]
+    part = re.sub(r"\s*(?:[-\u2013\u2014,]?\s*(?:19|20)\d{2}.*)$", "", part).strip(
+        " ,;|-\u2013\u2014"
+    )
+    # Strip leading bullet markers
+    part = re.sub(r"^[\-\*•·]+\s*", "", part).strip()
+    return part[:160]
+
+
+def _extract_degree_info(block: str) -> tuple[str | None, str | None]:
+    for pat, deg_name, level in _DEGREE_PATTERNS:
+        if re.search(pat, block, re.IGNORECASE):
+            return deg_name, level
+    return None, None
+
+
+def _extract_major(block: str) -> str | None:
+    for pat, maj_name in _MAJOR_PATTERNS:
+        if re.search(pat, block, re.IGNORECASE):
+            return maj_name
+    return None
+
+
+def _parse_education_entry(block_lines: list[str], current_year: int) -> dict[str, Any] | None:
+    text = " | ".join(block_lines)
+    degree, level = _extract_degree_info(text)
+    institution: str | None = None
+    for line in block_lines:
+        if _INSTITUTION_HINT_RE.search(line):
+            cleaned = _clean_institution_name(line)
+            if cleaned and len(cleaned.split()) <= 14:
+                institution = cleaned
+                break
+    if not degree and not institution:
+        return None
+
+    major = _extract_major(text)
+
+    score_raw: str | None = None
+    score_value: float | None = None
+    score_scale: float | None = None
+    normalized_cgpa_10: float | None = None
+
+    cm = _CGPA_WITH_SCALE_RE.search(text)
+    if cm:
+        val, scale = float(cm.group(1)), float(cm.group(2))
+        if 0 <= val <= scale:
+            score_raw = cm.group(0).strip()
+            score_value = round(val, 2)
+            score_scale = scale
+            normalized_cgpa_10 = round(val / scale * 10.0, 2)
+    else:
+        pm = _PERCENT_RE.search(text)
+        if pm:
+            val = float(pm.group(1))
+            if 0 <= val <= 100:
+                score_raw = pm.group(0).strip()
+                score_value = round(val, 2)
+                score_scale = 100.0
+                # Do NOT fabricate a CGPA conversion from percentage.
+                normalized_cgpa_10 = None
+
+    start_year: int | None = None
+    end_year: int | None = None
+    status = "unknown"
+
+    dr = _DATE_RANGE_RE.search(text)
+    if dr:
+        start_year = int(dr.group(1))
+        end_tok = dr.group(2)
+        if end_tok.isdigit():
+            end_year = int(end_tok)
+        else:
+            status = "pursuing"
+    else:
+        gy = _GRAD_YEAR_RE.search(text)
+        if gy:
+            end_year = int(gy.group(1))
+        else:
+            years = [int(y) for y in _SINGLE_YEAR_RE.findall(text)]
+            if len(years) == 1:
+                end_year = years[0]
+
+    if _STATUS_PURSUING_RE.search(text) or (end_year is not None and end_year > current_year):
+        status = "pursuing"
+    elif _STATUS_COMPLETED_RE.search(text) or (end_year is not None and end_year <= current_year):
+        status = "completed"
+
+    return {
+        "institution": institution,
+        "degree": degree,
+        "level": level,
+        "major": major,
+        "score_raw": score_raw,
+        "score_value": score_value,
+        "score_scale": score_scale,
+        "normalized_cgpa_10": normalized_cgpa_10,
+        "start_year": start_year,
+        "end_year": end_year,
+        "status": status,
+    }
+
+
+def extract_education_entries(text: str) -> list[dict[str, Any]]:
+    """Extract one or more structured education entries with institution/degree/score pairing."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    current_year = datetime.now(UTC).year
+
+    edu_lines: list[str] = []
+    in_edu = False
+    for line in lines:
+        if _EDUCATION_HEADER_RE.match(line):
+            in_edu = True
+            continue
+        if in_edu and _SECTION_HEADER_RE.match(line):
+            break
+        if in_edu:
+            edu_lines.append(line)
+
+    # Fallback when no explicit EDUCATION header exists (scan degree-bearing lines only,
+    # never turning arbitrary work-history lines into graduation dates).
+    if not edu_lines:
+        fallback_entries: list[dict[str, Any]] = []
+        for idx, line in enumerate(lines):
+            deg, _lvl = _extract_degree_info(line)
+            if deg:
+                bundle = [line]
+                if idx > 0 and _INSTITUTION_HINT_RE.search(lines[idx - 1]):
+                    bundle.insert(0, lines[idx - 1])
+                parsed = _parse_education_entry(bundle, current_year)
+                if parsed:
+                    fallback_entries.append(parsed)
+        return fallback_entries
+
+    # Group lines inside EDUCATION section into distinct entries.
+    blocks: list[list[str]] = []
+    current_block: list[str] = []
+
+    def _starts_new_entry(line: str, buf: list[str]) -> bool:
+        if not buf:
+            return False
+        has_inst = any(_INSTITUTION_HINT_RE.search(x) for x in buf)
+        has_deg = any(_extract_degree_info(x)[0] for x in buf)
+        line_is_inst = bool(_INSTITUTION_HINT_RE.search(line))
+        line_has_deg = bool(_extract_degree_info(line)[0])
+        if line_is_inst and (has_inst or has_deg):
+            return True
+        return bool(line_has_deg and has_deg)
+
+    for line in edu_lines:
+        if _starts_new_entry(line, current_block):
+            blocks.append(current_block)
+            current_block = [line]
+        else:
+            current_block.append(line)
+    if current_block:
+        blocks.append(current_block)
+
+    entries: list[dict[str, Any]] = []
+    for block in blocks:
+        parsed = _parse_education_entry(block, current_year)
+        if parsed:
+            entries.append(parsed)
+    return entries
+
+
+def extract_profile_fields(
+    text: str,
+    pdf_links: list[str],
+) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, str]]:
+    """Extract unverified reviewable profile suggestions and structured education entries."""
+    header_lines, _ = separate_contact_and_content_lines(text)
+    github_url, linkedin_url, portfolio_url, link_sources = _extract_links(text, pdf_links)
+
+    email_match = _EMAIL_RE.search(text)
+    extracted_email = email_match.group(0) if email_match else None
+
+    phone_match = _PHONE_RE.search(text)
+    extracted_phone = phone_match.group(0) if phone_match else None
+
+    extracted_first_name: str | None = None
+    extracted_last_name: str | None = None
+    if header_lines and _looks_like_person_name_line(header_lines[0]):
+        words = header_lines[0].split()
+        extracted_first_name = words[0]
+        extracted_last_name = " ".join(words[1:]) if len(words) > 1 else ""
+
+    education_entries = extract_education_entries(text)
+
+    # Pick highest-ranked entry for summary convenience fields (without mixing entries!)
+    primary_entry: dict[str, Any] | None = None
+    if education_entries:
+        primary_entry = max(
+            education_entries,
+            key=lambda e: (
+                _LEVEL_RANK.get(e.get("level") or "", 0),
+                1 if e.get("normalized_cgpa_10") is not None else 0,
+                e.get("end_year") or 0,
+            ),
+        )
+
+    # Explicit graduation year keyword anywhere in doc takes precedence if unambiguous
+    explicit_grad_match = _GRAD_YEAR_RE.search(text)
+    grad_year: int | None = None
+    if explicit_grad_match:
+        grad_year = int(explicit_grad_match.group(1))
+    elif (
+        primary_entry
+        and primary_entry.get("end_year")
+        and primary_entry.get("status") != "pursuing"
+    ):
+        grad_year = int(primary_entry["end_year"])
+    elif (
+        primary_entry
+        and primary_entry.get("end_year")
+        and primary_entry.get("start_year")
+        and primary_entry.get("institution")
+    ):
+        # Explicit bounded span inside education entry (e.g., 2023 - 2027 (Pursuing))
+        grad_year = int(primary_entry["end_year"])
+
+    # If no education entry carried CGPA with scale, check explicit document CGPA with scale
+    current_cgpa = primary_entry.get("normalized_cgpa_10") if primary_entry else None
+    if current_cgpa is None and (primary_entry is None or primary_entry.get("score_scale") is None):
+        cgpa_match = _CGPA_WITH_SCALE_RE.search(text)
+        if cgpa_match:
+            val, scale = float(cgpa_match.group(1)), float(cgpa_match.group(2))
+            if 0 <= val <= scale:
+                current_cgpa = round(val / scale * 10.0, 2)
+
+    fields = {
+        "first_name": extracted_first_name,
+        "last_name": extracted_last_name,
+        "email": extracted_email,
+        "phone": extracted_phone,
+        "github_url": github_url,
+        "linkedin_url": linkedin_url,
+        "portfolio_url": portfolio_url,
+        "current_university": primary_entry.get("institution") if primary_entry else None,
+        "education_level": primary_entry.get("level") if primary_entry else None,
+        "highest_degree": primary_entry.get("degree") if primary_entry else None,
+        "current_major": primary_entry.get("major") if primary_entry else None,
+        "current_cgpa": current_cgpa,
+        "graduation_year": grad_year,
+    }
+    return fields, education_entries, link_sources
+
+
+def extract_unmatched_skill_suggestions(
+    text: str,
+    matched_skills: list[dict[str, Any]],
+    qualifications: list[dict[str, Any]],
+    registry: TaxonomyRegistry,
+) -> list[dict[str, Any]]:
+    """Surface explicit tokens from labeled Skills/Coursework lines not in the catalog."""
+    matched_cf = {m["name"].casefold() for m in matched_skills}
+    for m in matched_skills:
+        matched_cf.add(registry.canonical_name(m["name"]).casefold())
+    qual_cf = {q["short"].casefold() for q in qualifications} | {
+        q["name"].casefold() for q in qualifications
+    }
+
+    suggestions: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        line_match = _SKILLS_LINE_RE.match(line)
+        if not line_match:
+            continue
+        payload = line_match.group(1)
+        for token in re.split(r"[,;|•·]", payload):
+            clean = token.strip().strip(".").strip()
+            if not clean or len(clean) < 2 or len(clean) > 48:
+                continue
+            if len(clean.split()) > 5:
+                continue
+            low = clean.casefold()
+            if low in _UNMATCHED_STOPWORDS or low in seen or low in qual_cf:
+                continue
+            if re.match(r"^\d+(?:\.\d+)?%?$", clean):
+                continue
+            canon_cf = registry.canonical_name(clean).casefold()
+            if low in matched_cf or canon_cf in matched_cf:
+                continue
+            seen.add(low)
+            suggestions.append(
+                {
+                    "name": clean,
+                    "source_excerpt": line[:140],
+                    "kind": "uncataloged_skill_or_topic",
+                    "requires_review": True,
+                }
+            )
+            if len(suggestions) >= 25:
+                return suggestions
+    return suggestions

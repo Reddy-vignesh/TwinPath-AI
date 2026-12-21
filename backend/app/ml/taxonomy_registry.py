@@ -295,6 +295,7 @@ _CONTEXT_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 _AMBIGUOUS_CANONICAL_GATES: dict[str, str] = {
+    "c": "c_guarded",
     "go": "go_guarded",
     "r": "r_guarded",
     "helm": "helm_guarded",
@@ -314,25 +315,81 @@ _AMBIGUOUS_CANONICAL_GATES: dict[str, str] = {
     "jax": "uppercase_or_ml",
     "slam": "uppercase_or_robotics",
     "research methodology": "explicit_phrase_only",
+    "research": "research_guarded",
 }
 
 _LIST_LINE_RE = re.compile(
-    r"^(?:core\s+|technical\s+)?(?:skills|languages|technologies|tools|stack|tech\s+stack)\s*:",
+    r"^(?:core\s+|technical\s+|programming\s+|relevant\s+|other\s+)?"
+    r"(?:skills|languages|technologies|tools(?:\s*&\s*databases)?|frameworks|"
+    r"stack|tech\s+stack|core\s+cs|domains|databases|coursework(?:\s+topics)?)\s*:",
     re.IGNORECASE,
 )
 
 
 _EXCEL_PREP_RE = re.compile(r"^\s+(?:at|in|on|with|within)\b", re.IGNORECASE)
+_C_BAD_BEFORE_RE = re.compile(
+    r"(?:vitamin|grade|section|class|type|usb|schedule|category|part|level|plan|block|"
+    r"appendix|clause|figure|table|option|room|group|tier|series|d\.)\s+$"
+    r"|(?:usb-)$"
+    r"|(?:\b[A-Z]\.\s+)$",
+    re.IGNORECASE,
+)
+_C_BAD_AFTER_RE = re.compile(
+    r"^(?:\.\s*[A-Z]|\.[Vv]\.?|\.[Ee]\.[Oo]\.?|\.[Tt]\.[Oo]\.?|\.[Ff]\.[Oo]\.?|-suite|&[a-zA-Z])"
+    r"|^\s+(?:section|level|vitamin|grade|suite|student|club|council|wellness|lab\s+review)\b",
+    re.IGNORECASE,
+)
+_C_EXPLICIT_BEFORE_RE = re.compile(r"(?:\bansi|\bin|\busing|\blanguage)\s+$", re.IGNORECASE)
+_C_EXPLICIT_AFTER_RE = re.compile(
+    r"^\s+(?:language|programming|compiler|code|99|11|17)\b", re.IGNORECASE
+)
+_C_TECH_KEYWORDS: tuple[str, ...] = (
+    "c++",
+    "c#",
+    "python",
+    "java",
+    "javascript",
+    "rust",
+    "golang",
+    "linux",
+    "posix",
+    "gcc",
+    "clang",
+    "embedded",
+    "pointers",
+    "memory",
+    "compiler",
+    "kernel",
+    "socket",
+    "systems",
+    "algorithms",
+    "data structures",
+    "programming",
+    "microcontroller",
+    "stm32",
+    "arduino",
+    "threads",
+    "makefile",
+    "firmware",
+    "interrupt",
+    "scheduler",
+    "simulator",
+    "operating systems",
+    "sql",
+)
+_INITIAL_BEFORE_RE = re.compile(r"\b[A-Z]\.\s+$")
+_INITIAL_AFTER_RE = re.compile(r"^\.\s+[A-Z]")
 _GO_VERB_RE = re.compile(
     r"(?:let'?s|ready\s+to|want\s+to|plan\s+to|plans\s+to|have\s+to|need\s+to|going\s+to|can|will|to)\s+$",
     re.IGNORECASE,
 )
 _GO_AFTER_RE = re.compile(
-    r"^\s+(?:far|ahead|beyond|into|through|over|on|up|down|out|for)\b",
+    r"^\s+(?:far|ahead|beyond|into|through|over|on|up|down|out|for|build|create|work|team)\b",
     re.IGNORECASE,
 )
 _R_AND_D_RE = re.compile(r"^\s*&\s*d\b", re.IGNORECASE)
-_R_GRADE_RE = re.compile(r"\b(?:grade|level|part|plan|option)\s+$", re.IGNORECASE)
+_R_GRADE_RE = re.compile(r"\b(?:grade|level|part|plan|option|section|vitamin)\s+$", re.IGNORECASE)
+_RESEARCH_BAD_AFTER_RE = re.compile(r"^\s+(?:career|roles?|opportunities|goals?)\b", re.IGNORECASE)
 _HELM_PREP_RE = re.compile(r"(?:at\s+the|taking\s+the|to\s+the|the)\s+$", re.IGNORECASE)
 _NET_PREP_RE = re.compile(
     r"\b(?:social|professional|campus|student|business|annual|alumni|career)\s+$",
@@ -352,7 +409,20 @@ def _has_any_keyword(text_cf: str, keys: tuple[str, ...]) -> bool:
 
 @lru_cache(maxsize=1024)
 def _compile_surface_pattern(surface: str, rule: str) -> re.Pattern[str]:
-    flags = 0 if rule in {"go_guarded", "r_guarded", "helm_guarded"} else re.IGNORECASE
+    flags = (
+        0
+        if rule
+        in {
+            "c_guarded",
+            "go_guarded",
+            "r_guarded",
+            "helm_guarded",
+            "os_guarded",
+            "dbms_guarded",
+            "erd_guarded",
+        }
+        else re.IGNORECASE
+    )
     extra = r"(?!\s*script)" if surface.casefold() == "java" else ""
     return re.compile(rf"(?<![\w+#.]){re.escape(surface)}(?![\w+#]){extra}", flags)
 
@@ -400,14 +470,65 @@ def _clause_passes_gate(
                 "sql",
             ),
         )
+    if rule_name == "c_guarded":
+        if matched_token != "C":
+            return False
+        # Reject single-letter name initials ("A. C.", "C. Verma"), USB-C, Vitamin C, C.V., D.C.
+        if _C_BAD_BEFORE_RE.search(before) or _C_BAD_AFTER_RE.search(after):
+            return False
+        if (
+            after.startswith(".")
+            and not _C_EXPLICIT_BEFORE_RE.search(before)
+            and re.match(r"^\.\s+[A-Z]", after)
+        ):
+            # Reject "C. Something" initials unless preceded by an explicit programming phrase.
+            return False
+        if (
+            is_list_line
+            or _C_EXPLICIT_BEFORE_RE.search(before)
+            or _C_EXPLICIT_AFTER_RE.search(after)
+        ):
+            return True
+        return _has_any_keyword(clause_cf, _C_TECH_KEYWORDS)
+    if rule_name == "os_guarded":
+        if matched_token != "OS":
+            return False
+        return is_list_line or _has_any_keyword(
+            clause_cf,
+            (
+                "linux",
+                "windows",
+                "unix",
+                "kernel",
+                "cpu",
+                "scheduling",
+                "process",
+                "thread",
+                "simulator",
+                "memory",
+                "systems",
+            ),
+        )
+    if rule_name == "dbms_guarded":
+        return matched_token == "DBMS"
+    if rule_name == "erd_guarded":
+        return matched_token == "ERD" and (
+            is_list_line
+            or _has_any_keyword(
+                full_doc_cf,
+                ("sql", "mysql", "postgresql", "database", "dbms", "schema", "normalization"),
+            )
+        )
+    if rule_name == "research_guarded":
+        return not _RESEARCH_BAD_AFTER_RE.match(after)
     if rule_name == "go_guarded":
         if matched_token.casefold() == "golang":
             return True
         if matched_token != "Go":
             return False
-        if _GO_VERB_RE.search(before):
+        if _GO_VERB_RE.search(before) or _INITIAL_BEFORE_RE.search(before):
             return False
-        if _GO_AFTER_RE.match(after):
+        if _GO_AFTER_RE.match(after) or _INITIAL_AFTER_RE.match(after):
             return False
         return is_list_line or _has_any_keyword(
             clause_cf,
@@ -419,9 +540,9 @@ def _clause_passes_gate(
             return True
         if matched_token != "R":
             return False
-        if _R_AND_D_RE.match(after):
+        if _R_AND_D_RE.match(after) or _INITIAL_AFTER_RE.match(after):
             return False
-        if _R_GRADE_RE.search(before):
+        if _R_GRADE_RE.search(before) or _INITIAL_BEFORE_RE.search(before):
             return False
         return is_list_line or _has_any_keyword(
             full_doc_cf,
@@ -719,7 +840,7 @@ class TaxonomyRegistry:
 
         candidates.sort(key=lambda item: (-len(item[0]), item[0].casefold()))
 
-        matched_canonicals: dict[str, str] = {}
+        matched_canonicals: dict[str, tuple[str, str]] = {}
         for clause in allowed_clauses:
             clause_cf = clause.casefold()
             clause_lower = clause.lower()
@@ -734,12 +855,21 @@ class TaxonomyRegistry:
                     if any(not (e_idx <= os or s_idx >= oe) for os, oe in occupied):
                         continue
                     if _clause_passes_gate(surface, rule, m.group(0), clause, e_idx, s_idx, doc_cf):
-                        matched_canonicals[canon_cf] = canonical
+                        excerpt = clause
+                        if len(excerpt) > 140:
+                            left = max(0, s_idx - 55)
+                            right = min(len(clause), e_idx + 65)
+                            excerpt = (
+                                ("..." if left > 0 else "")
+                                + clause[left:right].strip()
+                                + ("..." if right < len(clause) else "")
+                            )
+                        matched_canonicals[canon_cf] = (canonical, excerpt)
                         occupied.append((s_idx, e_idx))
                         break
 
         matched_skills: list[dict[str, Any]] = []
-        for canon_cf, canon in matched_canonicals.items():
+        for canon_cf, (canon, excerpt) in matched_canonicals.items():
             skill_obj = db_skills_by_name.get(canon_cf)
             if not skill_obj:
                 for obj in db_skills_by_name.values():
@@ -754,6 +884,7 @@ class TaxonomyRegistry:
                         "category": self.resolve_category(canon, skill_obj.category),
                         "proficiency_level": None,
                         "source": "Resume mention (unverified)",
+                        "source_excerpt": excerpt,
                     }
                 )
 

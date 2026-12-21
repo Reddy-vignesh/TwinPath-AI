@@ -192,9 +192,50 @@ export default function Profile() {
     setSkillError('');
   };
 
-  // Resume Ingestion States
+  // Resume Ingestion States (Stage 4C — review-only, never silently overwrites identity or skills)
   const [uploadingResume, setUploadingResume] = useState(false);
-  const [resumeSkills, setResumeSkills] = useState<Array<{skill_id: string; name: string; level: string}>>([]);
+  const [resumeSkills, setResumeSkills] = useState<Array<{
+    skill_id: string;
+    name: string;
+    category?: string;
+    level: string;
+    source_excerpt?: string;
+    selected: boolean;
+    alreadyExists: boolean;
+    existingLevel?: number;
+  }>>([]);
+  const [bulkResumeLevel, setBulkResumeLevel] = useState('');
+  const [resumeUnmatched, setResumeUnmatched] = useState<Array<{
+    name: string;
+    source_excerpt?: string;
+    level: string;
+  }>>([]);
+  const [resumeQualifications, setResumeQualifications] = useState<Array<{
+    name: string;
+    short: string;
+    entity_type: string;
+    verified: boolean;
+  }>>([]);
+  const [resumeFieldSuggestions, setResumeFieldSuggestions] = useState<Array<{
+    key: string;
+    label: string;
+    value: string;
+    source?: string;
+    isIdentity?: boolean;
+  }>>([]);
+  const [resumeEducationEntries, setResumeEducationEntries] = useState<Array<{
+    institution: string | null;
+    degree: string | null;
+    level: string | null;
+    major: string | null;
+    score_raw: string | null;
+    score_value: number | null;
+    score_scale: number | null;
+    normalized_cgpa_10: number | null;
+    start_year: number | null;
+    end_year: number | null;
+    status: string;
+  }>>([]);
   const [resumeSuccessBanner, setResumeSuccessBanner] = useState<string | null>(null);
   const [resumeError, setResumeError] = useState('');
 
@@ -442,6 +483,11 @@ export default function Profile() {
       return;
     }
     setResumeSkills([]);
+    setResumeUnmatched([]);
+    setResumeQualifications([]);
+    setResumeFieldSuggestions([]);
+    setResumeEducationEntries([]);
+    setBulkResumeLevel('');
     setUploadingResume(true);
     setResumeError('');
     setResumeSuccessBanner(null);
@@ -454,39 +500,131 @@ export default function Profile() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
-      const extracted = res.data?.data?.extracted_fields || {};
-      const matchedSkills = res.data?.data?.matched_skills || [];
+      const payload = res.data?.data || {};
+      const extracted = payload.extracted_fields || {};
+      const linkSources = payload.link_sources || {};
+      const matchedSkills = payload.matched_skills || [];
+      const unmatched = payload.unmatched_skill_suggestions || [];
+      const quals = payload.extracted_qualifications || [];
+      const eduEntries = payload.education_entries || [];
 
-      // 1. Pre-fill First & Last Name if detected
-      if (extracted.first_name && !firstName) setFirstName(extracted.first_name);
-      if (extracted.last_name && !lastName) setLastName(extracted.last_name);
+      // Build explicit reviewable field suggestions — NEVER silently overwrite saved identity/profile!
+      const candidateMeta: Array<{ key: string; label: string; isIdentity?: boolean }> = [
+        { key: 'first_name', label: 'First Name (account identity)', isIdentity: true },
+        { key: 'last_name', label: 'Last Name (account identity)', isIdentity: true },
+        { key: 'phone', label: 'Phone Number' },
+        { key: 'github_url', label: 'GitHub Profile URL' },
+        { key: 'linkedin_url', label: 'LinkedIn Profile URL' },
+        { key: 'portfolio_url', label: 'Portfolio URL' },
+        { key: 'current_university', label: 'University / Institution' },
+        { key: 'education_level', label: 'Education Level' },
+        { key: 'highest_degree', label: 'Highest Degree' },
+        { key: 'current_major', label: 'Major / Branch' },
+        { key: 'current_cgpa', label: 'CGPA (normalized /10)' },
+        { key: 'graduation_year', label: 'Graduation Year' },
+      ];
+      const nextFieldSuggestions = candidateMeta
+        .filter((m) => extracted[m.key] !== null && extracted[m.key] !== undefined && String(extracted[m.key]).trim() !== '')
+        .map((m) => ({
+          key: m.key,
+          label: m.label,
+          value: String(extracted[m.key]),
+          source: linkSources[m.key],
+          isIdentity: m.isIdentity,
+        }));
 
-      // 2. Pre-fill Form Fields
-      setForm(prev => ({
-        ...prev,
-        phone: prev.phone || extracted.phone || "",
-        github_url: prev.github_url || extracted.github_url || "",
-        linkedin_url: prev.linkedin_url || extracted.linkedin_url || "",
-        portfolio_url: prev.portfolio_url || extracted.portfolio_url || "",
-        education_level: prev.education_level || extracted.education_level || "",
-        highest_degree: prev.highest_degree || extracted.highest_degree || "",
-        current_major: prev.current_major || extracted.current_major || "",
-        current_cgpa: prev.current_cgpa || extracted.current_cgpa?.toString() || "",
-        graduation_year: prev.graduation_year || extracted.graduation_year?.toString() || "",
+      setResumeFieldSuggestions(nextFieldSuggestions);
+      setResumeEducationEntries(eduEntries);
+      setResumeQualifications(quals);
+      setResumeUnmatched(unmatched.map((u: { name: string; source_excerpt?: string }) => ({
+        name: u.name,
+        source_excerpt: u.source_excerpt,
+        level: '',
+      })));
+
+      // Distinguish existing profile skills from new suggestions (never hide or duplicate!)
+      setResumeSkills(matchedSkills.map((sk: { skill_id: string; name: string; category?: string; source_excerpt?: string }) => {
+        const existing = skills.find((ex) => ex.skill?.id === sk.skill_id || ex.skill?.name?.toLowerCase() === sk.name.toLowerCase());
+        return {
+          ...sk,
+          level: '',
+          selected: false,
+          alreadyExists: Boolean(existing),
+          existingLevel: existing?.proficiency_level,
+        };
       }));
 
-      setResumeSkills(matchedSkills.filter((sk: {skill_id: string}) =>
-        !skills.some(existing => existing.skill?.id === sk.skill_id)
-      ).map((sk: {skill_id: string; name: string}) => ({...sk, level: ''})));
-
       setResumeSuccessBanner(
-        `Resume parsed. Empty fields were filled with suggestions; existing values were preserved. No skills were saved. Review each suggestion below and choose your proficiency before adding it.`
+        'Resume parsed for review. No profile fields, identity names, or skills were overwritten or saved. Review and apply each suggestion explicitly below.'
       );
     } catch (err: any) {
       setResumeError(err.response?.data?.detail || err.response?.data?.message || 'Failed to parse resume PDF.');
     } finally {
       setUploadingResume(false);
     }
+  };
+
+  const applySuggestedField = (key: string, value: string) => {
+    if (key === 'first_name') {
+      setFirstName(value);
+    } else if (key === 'last_name') {
+      setLastName(value);
+    } else {
+      setForm((prev) => ({ ...prev, [key]: value }));
+    }
+    setResumeFieldSuggestions((items) => items.filter((item) => item.key !== key));
+  };
+
+  const getCurrentFieldValue = (key: string): string => {
+    if (key === 'first_name') return firstName;
+    if (key === 'last_name') return lastName;
+    return String((form as Record<string, unknown>)[key] ?? '');
+  };
+
+  const applyEmptyNonIdentityFields = () => {
+    const appliedKeys: string[] = [];
+    for (const item of resumeFieldSuggestions) {
+      if (item.isIdentity) continue;
+      if (!getCurrentFieldValue(item.key).trim()) {
+        setForm((prev) => ({ ...prev, [item.key]: item.value }));
+        appliedKeys.push(item.key);
+      }
+    }
+    if (appliedKeys.length > 0) {
+      setResumeFieldSuggestions((items) => items.filter((item) => !appliedKeys.includes(item.key)));
+    }
+  };
+
+  const handleConfirmSelectedResumeSkills = async () => {
+    const toAdd = resumeSkills.filter((sk) => !sk.alreadyExists && sk.selected && sk.level);
+    if (toAdd.length === 0) {
+      setResumeError('Select at least one new skill and choose its proficiency level before adding.');
+      return;
+    }
+    setAddingSkill(true);
+    setResumeError('');
+    const succeededIds: string[] = [];
+    const failedNames: string[] = [];
+    for (const sk of toAdd) {
+      try {
+        await apiClient.post('/skills', {
+          skill_id: sk.skill_id,
+          proficiency_level: Number(sk.level),
+          source: 'Resume mention; self-assessed',
+        });
+        succeededIds.push(sk.skill_id);
+      } catch {
+        failedNames.push(sk.name);
+      }
+    }
+    if (succeededIds.length > 0) {
+      setResumeSkills((items) => items.filter((item) => !succeededIds.includes(item.skill_id)));
+      await fetchSkills();
+    }
+    if (failedNames.length > 0) {
+      setResumeError(`Could not add: ${failedNames.join(', ')}. They may already exist; refresh and retry.`);
+    }
+    setAddingSkill(false);
   };
 
   const handleDeleteAccount = async () => {
@@ -538,8 +676,11 @@ export default function Profile() {
               background: isComplete ? 'var(--success)' : 'var(--warning)',
               boxShadow: `0 0 8px ${isComplete ? 'var(--success)' : 'var(--warning)'}`
             }} />
-            <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-              Fidelity: {Math.round(completeness * 100)}%
+            <span
+              title="Weighted percentage of filled profile sections (personal info, academics, skills, interests, projects, certifications, career goals). Does not measure AI prediction accuracy."
+              style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-primary)', cursor: 'help' }}
+            >
+              Profile Completeness: {Math.round(completeness * 100)}%
             </span>
           </div>
 
@@ -601,28 +742,214 @@ export default function Profile() {
         uploading={uploadingResume}
       />
 
-      {resumeSkills.length > 0 && <section className="card" style={{ padding: '1rem' }}>
-        <h3>Review resume skill mentions</h3>
-        <p>A mention does not establish proficiency. Choose your level, then add or dismiss each suggestion.</p>
-        {resumeSkills.map(sk => <div key={sk.skill_id} style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.75rem' }}>
-          <span>{sk.name}</span>
-          <select aria-label={`Proficiency for ${sk.name}`} value={sk.level} onChange={e => setResumeSkills(items => items.map(item => item.skill_id === sk.skill_id ? {...item, level: e.target.value} : item))}>
-            <option value="">Choose proficiency</option>
-            <option value="3">Beginner</option><option value="6">Intermediate</option>
-            <option value="8">Advanced</option><option value="10">Expert</option>
-          </select>
-          <button disabled={!sk.level || addingSkill} onClick={async () => {
-            setAddingSkill(true); setResumeError('');
-            try {
-              await apiClient.post('/skills', {skill_id: sk.skill_id, proficiency_level: Number(sk.level), source: 'Resume mention; self-assessed'});
-              setResumeSkills(items => items.filter(item => item.skill_id !== sk.skill_id));
-              await fetchSkills();
-            } catch { setResumeError(`Could not add ${sk.name}. It may already exist; refresh and retry.`); }
-            finally { setAddingSkill(false); }
-          }}>Add skill</button>
-          <button onClick={() => setResumeSkills(items => items.filter(item => item.skill_id !== sk.skill_id))}>Dismiss</button>
-        </div>)}
-      </section>}
+      {/* Extracted Identity & Field Suggestions (never auto-overwrites) */}
+      {resumeFieldSuggestions.length > 0 && (
+        <section className="card" style={{ padding: '1rem 1.25rem', marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.6rem' }}>
+            <h3 style={{ margin: 0, fontSize: '0.95rem' }}>Review suggested profile fields</h3>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.3rem 0.65rem' }} onClick={applyEmptyNonIdentityFields}>
+                Fill empty fields only
+              </button>
+              <button type="button" className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.3rem 0.65rem' }} onClick={() => setResumeFieldSuggestions([])}>
+                Dismiss all
+              </button>
+            </div>
+          </div>
+          <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+            Account identity and existing profile fields are never overwritten automatically. Apply individual items below, then save.
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {resumeFieldSuggestions.map((f) => {
+              const currentVal = getCurrentFieldValue(f.key).trim();
+              return (
+                <div key={f.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)', background: 'var(--bg-elevated)', border: 'var(--micro-border)' }}>
+                  <div style={{ minWidth: '220px', flex: 1 }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      {f.label}
+                      {f.source === 'pdf_annotation' && <span style={{ marginLeft: '0.4rem', fontSize: '0.68rem', color: 'var(--accent-primary)' }}>(embedded PDF link)</span>}
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--text-primary)', wordBreak: 'break-word' }}>{f.value}</div>
+                    {currentVal && (
+                      <div style={{ fontSize: '0.7rem', color: 'var(--warning)' }}>Current value preserved: {currentVal}</div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.4rem' }}>
+                    <button type="button" className="btn btn-primary" style={{ fontSize: '0.72rem', padding: '0.28rem 0.6rem' }} onClick={() => applySuggestedField(f.key, f.value)}>
+                      {currentVal ? 'Replace' : 'Apply'}
+                    </button>
+                    <button type="button" className="btn btn-secondary" style={{ fontSize: '0.72rem', padding: '0.28rem 0.6rem' }} onClick={() => setResumeFieldSuggestions((items) => items.filter((item) => item.key !== f.key))}>
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Structured Education Entries Extracted from Resume */}
+      {resumeEducationEntries.length > 0 && (
+        <section className="card" style={{ padding: '1rem 1.25rem', marginBottom: '1rem' }}>
+          <h3 style={{ margin: '0 0 0.6rem 0', fontSize: '0.95rem' }}>Extracted education history (read-only preview)</h3>
+          <div style={{ display: 'grid', gap: '0.6rem' }}>
+            {resumeEducationEntries.map((edu, idx) => (
+              <div key={idx} style={{ padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-sm)', background: 'var(--bg-elevated)', border: 'var(--micro-border)', fontSize: '0.8125rem' }}>
+                <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                  {edu.institution || 'Institution not detected'}
+                  {edu.status !== 'unknown' && (
+                    <span style={{ marginLeft: '0.5rem', fontSize: '0.68rem', padding: '0.1rem 0.45rem', borderRadius: 'var(--radius-sm)', background: edu.status === 'pursuing' ? 'rgba(37, 99, 235, 0.12)' : 'rgba(16, 185, 129, 0.12)', color: edu.status === 'pursuing' ? 'var(--accent-primary)' : 'var(--success)' }}>
+                      {edu.status === 'pursuing' ? 'Pursuing' : 'Completed'}
+                    </span>
+                  )}
+                </div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.76rem', marginTop: '0.15rem' }}>
+                  {[edu.degree, edu.major, edu.score_raw ? `${edu.score_raw}${edu.score_scale === 100 ? ' (percentage)' : edu.score_scale ? ` (scale /${edu.score_scale})` : ''}` : null, edu.start_year || edu.end_year ? `${edu.start_year ?? ''}${edu.start_year && edu.end_year ? ' – ' : ''}${edu.end_year ?? ''}` : null].filter(Boolean).join(' · ') || 'No additional details extracted'}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Multi-Select Resume Skill Review Panel */}
+      {resumeSkills.length > 0 && (() => {
+        const newSuggestions = resumeSkills.filter((sk) => !sk.alreadyExists);
+        const existingMatches = resumeSkills.filter((sk) => sk.alreadyExists);
+        const selectedNew = newSuggestions.filter((sk) => sk.selected);
+        const selectedReady = selectedNew.filter((sk) => sk.level);
+        return (
+          <section className="card" style={{ padding: '1rem 1.25rem', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.4rem' }}>
+              <h3 style={{ margin: 0, fontSize: '0.95rem' }}>
+                Review resume skill mentions ({newSuggestions.length} new, {existingMatches.length} already in profile)
+              </h3>
+            </div>
+            <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              A mention does not establish proficiency. Select suggestions, choose your level individually (never inferred), then confirm or dismiss them together.
+            </p>
+
+            {newSuggestions.length > 0 && (
+              <>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.75rem', padding: '0.5rem 0.65rem', borderRadius: 'var(--radius-sm)', background: 'var(--bg-elevated)', border: 'var(--micro-border)' }}>
+                  <button type="button" className="btn btn-secondary" style={{ fontSize: '0.72rem', padding: '0.28rem 0.6rem' }} onClick={() => setResumeSkills((items) => items.map((it) => it.alreadyExists ? it : { ...it, selected: true }))}>
+                    Select all new
+                  </button>
+                  <button type="button" className="btn btn-secondary" style={{ fontSize: '0.72rem', padding: '0.28rem 0.6rem' }} onClick={() => setResumeSkills((items) => items.map((it) => ({ ...it, selected: false })))}>
+                    Clear selection
+                  </button>
+                  <select aria-label="Apply proficiency to selected skills" value={bulkResumeLevel} onChange={(e) => setBulkResumeLevel(e.target.value)} style={{ fontSize: '0.75rem', padding: '0.25rem 0.4rem' }}>
+                    <option value="">Set level for selected...</option>
+                    <option value="3">Beginner</option>
+                    <option value="6">Intermediate</option>
+                    <option value="8">Advanced</option>
+                    <option value="10">Expert</option>
+                  </select>
+                  <button type="button" className="btn btn-secondary" disabled={!bulkResumeLevel || selectedNew.length === 0} style={{ fontSize: '0.72rem', padding: '0.28rem 0.6rem' }} onClick={() => setResumeSkills((items) => items.map((it) => it.selected && !it.alreadyExists ? { ...it, level: bulkResumeLevel } : it))}>
+                    Apply level ({selectedNew.length})
+                  </button>
+                  <button type="button" className="btn btn-primary" disabled={addingSkill || selectedReady.length === 0} style={{ fontSize: '0.72rem', padding: '0.28rem 0.65rem', marginLeft: 'auto' }} onClick={handleConfirmSelectedResumeSkills}>
+                    Add Selected ({selectedReady.length})
+                  </button>
+                  <button type="button" className="btn btn-secondary" disabled={selectedNew.length === 0} style={{ fontSize: '0.72rem', padding: '0.28rem 0.6rem' }} onClick={() => setResumeSkills((items) => items.filter((it) => it.alreadyExists || !it.selected))}>
+                    Dismiss Selected ({selectedNew.length})
+                  </button>
+                </div>
+
+                {newSuggestions.map((sk) => (
+                  <div key={sk.skill_id} style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', padding: '0.55rem 0.7rem', marginBottom: '0.5rem', borderRadius: 'var(--radius-sm)', background: 'var(--bg-elevated)', border: 'var(--micro-border)' }}>
+                    <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${sk.name}`}
+                        checked={sk.selected}
+                        onChange={(e) => setResumeSkills((items) => items.map((item) => item.skill_id === sk.skill_id ? { ...item, selected: e.target.checked } : item))}
+                      />
+                      <span style={{ fontWeight: 600, fontSize: '0.85rem', minWidth: '140px', flex: 1 }}>{sk.name}</span>
+                      <select aria-label={`Proficiency for ${sk.name}`} value={sk.level} onChange={(e) => setResumeSkills((items) => items.map((item) => item.skill_id === sk.skill_id ? { ...item, level: e.target.value, selected: e.target.value ? true : item.selected } : item))}>
+                        <option value="">Choose proficiency</option>
+                        <option value="3">Beginner</option><option value="6">Intermediate</option>
+                        <option value="8">Advanced</option><option value="10">Expert</option>
+                      </select>
+                      <button type="button" className="btn btn-primary" style={{ fontSize: '0.72rem', padding: '0.28rem 0.6rem' }} disabled={!sk.level || addingSkill} onClick={async () => {
+                        setAddingSkill(true); setResumeError('');
+                        try {
+                          await apiClient.post('/skills', { skill_id: sk.skill_id, proficiency_level: Number(sk.level), source: 'Resume mention; self-assessed' });
+                          setResumeSkills((items) => items.filter((item) => item.skill_id !== sk.skill_id));
+                          await fetchSkills();
+                        } catch { setResumeError(`Could not add ${sk.name}. It may already exist; refresh and retry.`); }
+                        finally { setAddingSkill(false); }
+                      }}>Add skill</button>
+                      <button type="button" className="btn btn-secondary" style={{ fontSize: '0.72rem', padding: '0.28rem 0.6rem' }} onClick={() => setResumeSkills((items) => items.filter((item) => item.skill_id !== sk.skill_id))}>Dismiss</button>
+                    </div>
+                    {sk.source_excerpt && (
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', paddingLeft: '1.5rem' }}>
+                        Detected in: &ldquo;{sk.source_excerpt}&rdquo;
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </>
+            )}
+
+            {existingMatches.length > 0 && (
+              <div style={{ marginTop: '0.75rem', paddingTop: '0.6rem', borderTop: 'var(--micro-border)' }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+                  Already in your profile (preserved — not overwritten)
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                  {existingMatches.map((sk) => (
+                    <span key={sk.skill_id} style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem', borderRadius: 'var(--radius-sm)', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.25)', color: 'var(--success)' }}>
+                      {sk.name}{sk.existingLevel ? ` (${sk.existingLevel}/10)` : ''}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        );
+      })()}
+
+      {/* Uncataloged Terms / Coursework Topics Review */}
+      {resumeUnmatched.length > 0 && (
+        <section className="card" style={{ padding: '1rem 1.25rem', marginBottom: '1rem' }}>
+          <h3 style={{ margin: '0 0 0.35rem 0', fontSize: '0.9rem' }}>Uncataloged skills & coursework topics ({resumeUnmatched.length})</h3>
+          <p style={{ margin: '0 0 0.65rem 0', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+            Mentioned in your skills or coursework section, but not in the canonical catalog. You may add any practical skill as a custom skill or ignore lecture topics.
+          </p>
+          {resumeUnmatched.map((item) => (
+            <div key={item.name} style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap', padding: '0.45rem 0.65rem', marginBottom: '0.4rem', borderRadius: 'var(--radius-sm)', background: 'var(--bg-elevated)', border: 'var(--micro-border)' }}>
+              <div style={{ flex: 1, minWidth: '160px' }}>
+                <div style={{ fontWeight: 600, fontSize: '0.82rem' }}>{item.name}</div>
+                {item.source_excerpt && <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>&ldquo;{item.source_excerpt}&rdquo;</div>}
+              </div>
+              <select aria-label={`Custom proficiency for ${item.name}`} value={item.level} onChange={(e) => setResumeUnmatched((items) => items.map((u) => u.name === item.name ? { ...u, level: e.target.value } : u))}>
+                <option value="">Choose proficiency</option>
+                <option value="3">Beginner</option><option value="6">Intermediate</option>
+                <option value="8">Advanced</option><option value="10">Expert</option>
+              </select>
+              <button type="button" className="btn btn-secondary" style={{ fontSize: '0.72rem', padding: '0.28rem 0.6rem' }} disabled={!item.level || addingSkill} onClick={async () => {
+                setAddingSkill(true); setResumeError('');
+                try {
+                  await apiClient.post('/skills', { skill_name: item.name, category: 'other', proficiency_level: Number(item.level), source: 'Resume custom; self-assessed' });
+                  setResumeUnmatched((items) => items.filter((u) => u.name !== item.name));
+                  await fetchSkills();
+                } catch { setResumeError(`Could not add custom skill "${item.name}". It may already exist.`); }
+                finally { setAddingSkill(false); }
+              }}>Add as custom</button>
+              <button type="button" className="btn btn-secondary" style={{ fontSize: '0.72rem', padding: '0.28rem 0.6rem' }} onClick={() => setResumeUnmatched((items) => items.filter((u) => u.name !== item.name))}>Dismiss</button>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {resumeQualifications.length > 0 && (
+        <section className="card" style={{ padding: '0.85rem 1.25rem', marginBottom: '1rem', fontSize: '0.8125rem' }}>
+          <strong>Detected qualifications (not added as skills):</strong>{' '}
+          {resumeQualifications.map((q) => `${q.name} (unverified)`).join(', ')}
+        </section>
+      )}
 
       {resumeError && (
         <div style={{
@@ -635,7 +962,7 @@ export default function Profile() {
       )}
 
       {/* SECTION 1: PROFESSIONAL IDENTITY */}
-      <Section title="1. Professional Identity" icon={<User size={18} color="var(--accent-primary)" />} badge="Required Links">
+      <Section title="1. Professional Identity" icon={<User size={18} color="var(--accent-primary)" />} badge="Optional Links">
         <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
 
           {/* First Name */}
@@ -721,12 +1048,12 @@ export default function Profile() {
           </div>
 
           <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-            {/* GitHub URL (Required) */}
+            {/* GitHub URL (Optional) */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
                 <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path><path d="M9 18c-4.51 2-5-2-7-2"></path></svg>
-                  <span>GitHub Profile URL *</span>
+                  <span>GitHub Profile URL <span style={{ opacity: 0.6 }}>(Optional)</span></span>
                 </label>
                 <span title="Stored on your Digital Twin profile for reference and export (automated repository verification is not enabled)." style={{ cursor: 'help', color: 'var(--accent-primary)' }}>
                   <HelpCircle size={13} />
@@ -738,19 +1065,18 @@ export default function Profile() {
                 placeholder="https://github.com/your-handle"
                 value={form.github_url}
                 onChange={e => handleField('github_url', e.target.value)}
-                required
               />
               <span style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', marginTop: '0.2rem', display: 'block' }}>
-                Saved as a portfolio reference on your profile and included in data exports.
+                Optional portfolio reference stored on your profile and included in data exports.
               </span>
             </div>
 
-            {/* LinkedIn URL (Required) */}
+            {/* LinkedIn URL (Optional) */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
                 <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path><rect width="4" height="12" x="2" y="9"></rect><circle cx="4" cy="4" r="2"></circle></svg>
-                  <span>LinkedIn Profile URL *</span>
+                  <span>LinkedIn Profile URL <span style={{ opacity: 0.6 }}>(Optional)</span></span>
                 </label>
                 <span title="Stored on your Digital Twin profile for reference and export (automated LinkedIn extraction is not enabled)." style={{ cursor: 'help', color: 'var(--accent-primary)' }}>
                   <HelpCircle size={13} />
@@ -762,10 +1088,9 @@ export default function Profile() {
                 placeholder="https://linkedin.com/in/your-handle"
                 value={form.linkedin_url}
                 onChange={e => handleField('linkedin_url', e.target.value)}
-                required
               />
               <span style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', marginTop: '0.2rem', display: 'block' }}>
-                Saved as a professional reference on your profile and included in data exports.
+                Optional professional reference stored on your profile and included in data exports.
               </span>
             </div>
           </div>
