@@ -216,11 +216,33 @@ class FeatureEngineer:
             name = registry.canonical_name(raw_name).casefold()
             category = registry.resolve_category(name, skill.get("category"))
             row = {**item, "name": name, "category": category}
-            if name not in canonical or row.get("proficiency_level", 0) > canonical[name].get(
-                "proficiency_level", 0
-            ):
+            if name not in canonical:
                 canonical[name] = row
-        skills = sorted(canonical.values(), key=lambda s: s["name"])
+            else:
+                existing = canonical[name]
+                canonical[name] = {
+                    **existing,
+                    "proficiency_level": max(
+                        existing.get("proficiency_level", 0) or 0,
+                        row.get("proficiency_level", 0) or 0,
+                    ),
+                    "years_experience": max(
+                        existing.get("years_experience", 0) or 0,
+                        row.get("years_experience", 0) or 0,
+                    ),
+                    "is_primary": bool(existing.get("is_primary") or row.get("is_primary")),
+                }
+        # Prevent duplicate vector credit when user holds both composite and atomic component(s)
+        present_names = set(canonical.keys())
+        deduped = {
+            name: row
+            for name, row in canonical.items()
+            if not (
+                (comps := registry.composite_components(name))
+                and any(comp.casefold() in present_names for comp in comps)
+            )
+        }
+        skills = sorted(deduped.values(), key=lambda s: s["name"])
         if not skills:
             return
 

@@ -105,7 +105,6 @@ class RecommendationEngine:
             )
             # Step 3a: Skill gap analysis
             if include_skill_gap:
-                gap = self.skill_gap_analyzer.analyze(user_skills, career_meta)
                 rec["skill_gap"] = gap
 
             # Step 3b: Explainability

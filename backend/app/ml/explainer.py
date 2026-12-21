@@ -84,19 +84,30 @@ class RecommendationExplainer:
         # Add skill gap insights
         if skill_gap:
             match_score = skill_gap.get("match_score", 0)
-            if match_score >= 0.8:
+            req_total = skill_gap.get("required_total", 0)
+            if match_score >= 0.8 and req_total > 0:
                 top_reasons.append(
-                    f"You already meet {skill_gap['required_met']}/{skill_gap['required_total']} "
-                    f"required skills"
+                    f"You already meet {skill_gap['required_met']}/{req_total} " f"required skills"
                 )
             elif skill_gap.get("priority_learning"):
                 top_skills = [s["skill"] for s in skill_gap["priority_learning"][:3]]
                 top_reasons.append(
                     f"Focus on learning: {', '.join(top_skills)} to strengthen your fit"
                 )
+            for note in skill_gap.get("scoring_notes", []):
+                top_reasons.append(note)
 
         # Growth suggestions
         suggestions: list[str] = []
+        if skill_gap:
+            confirm_gaps = [
+                g["skill"] for g in skill_gap.get("gaps", []) if g.get("requires_confirmation")
+            ]
+            if confirm_gaps:
+                suggestions.append(
+                    "Confirm individual component skill proficiencies for: "
+                    + ", ".join(confirm_gaps[:3])
+                )
         weakest = sorted_contributions[-3:]
         for group, score in weakest:
             if score < 0.1:

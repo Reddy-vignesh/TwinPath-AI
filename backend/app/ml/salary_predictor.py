@@ -119,10 +119,27 @@ class SalaryPredictor:
         if degree is not None and required_degree is not None:
             factors["education"] = min(degree / required_degree, 1.0)
         registry = get_taxonomy_registry()
-        relevant = {
-            registry.canonical_name(str(name)).casefold()
-            for name in (career.get("required_skills") or {})
+        career_title = str(career.get("title") or "")
+        user_skill_names_cf = {
+            registry.canonical_name(
+                str(s.get("name") or (s.get("skill") or {}).get("name", ""))
+            ).casefold()
+            for s in profile_data.get("skills", [])
         }
+        relevant: set[str] = set()
+        for req_name in career.get("required_skills") or {}:
+            rule = registry.resolve_career_requirement(career_title, str(req_name))
+            if rule.get("status") == "flagged_ambiguous_or_non_skill":
+                continue
+            if rule.get("status") == "composite" and rule.get("components"):
+                canon_cf = rule["canonical"].casefold()
+                comps_cf = [c.casefold() for c in rule["components"]]
+                if canon_cf in user_skill_names_cf:
+                    relevant.add(canon_cf)
+                elif all(c in user_skill_names_cf for c in comps_cf):
+                    relevant.update(comps_cf)
+            else:
+                relevant.add(rule["canonical"].casefold())
         experiences = [
             self._number(s.get("years_experience"))
             for s in profile_data.get("skills", [])

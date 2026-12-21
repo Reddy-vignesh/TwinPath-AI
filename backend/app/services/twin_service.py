@@ -112,12 +112,21 @@ class TwinDataService:
                 message="Skill not found in catalog. Please specify a valid skill."
             )
 
-        # Check for duplicate
+        # Check for exact catalog-ID or canonical-alias duplicate on profile
         existing = await self.user_skill_repo.get_by_profile_and_skill(profile_id, skill.id)
         if existing:
             raise ConflictException(
                 message="Skill already exists. Update it explicitly to change proficiency."
             )
+        from app.ml.taxonomy_registry import get_taxonomy_registry
+
+        registry = get_taxonomy_registry()
+        target_canon_cf = registry.canonical_name(skill.name).casefold()
+        for us in await self.user_skill_repo.get_by_profile(profile_id):
+            if us.skill and registry.canonical_name(us.skill.name).casefold() == target_canon_cf:
+                raise ConflictException(
+                    message=f"Equivalent skill '{us.skill.name}' already exists on your profile."
+                )
 
         user_skill = UserSkill(
             profile_id=profile_id,

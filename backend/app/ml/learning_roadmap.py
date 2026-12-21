@@ -113,8 +113,9 @@ class LearningRoadmapGenerator:
             ),
         )
 
-        # Group into phases
-        phases = self._create_phases(sorted_gaps, hours_per_week)
+        # Group into phases (strictly exclude flagged non-skill/ambiguous items)
+        scorable_gaps = [g for g in sorted_gaps if g.get("match_status") != "flagged_review"]
+        phases = self._create_phases(scorable_gaps, hours_per_week)
 
         total_weeks = sum(p["estimated_weeks"] for p in phases)
 
@@ -217,19 +218,24 @@ class LearningRoadmapGenerator:
             # Resources
             resources = RESOURCE_SUGGESTIONS.get(category, RESOURCE_SUGGESTIONS.get("other", []))
 
-            skills.append(
-                {
-                    "skill_name": skill_name,
-                    "current_level": current,
-                    "target_level": target,
-                    "gap": gap_size,
-                    "category": category,
-                    "estimated_weeks": adjusted_weeks,
-                    "learning_level": level,
-                    "is_required": gap.get("is_required", False),
-                    "suggested_resources": resources or [],
-                }
-            )
+            item_dict: dict[str, Any] = {
+                "skill_name": skill_name,
+                "current_level": current,
+                "target_level": target,
+                "gap": gap_size,
+                "category": category,
+                "estimated_weeks": adjusted_weeks,
+                "learning_level": level,
+                "is_required": gap.get("is_required", False),
+                "suggested_resources": resources or [],
+            }
+            if gap.get("requires_confirmation"):
+                item_dict["requires_confirmation"] = True
+                if gap.get("confirmation_sources"):
+                    item_dict["confirmation_sources"] = gap["confirmation_sources"]
+                if gap.get("missing_components"):
+                    item_dict["missing_components"] = gap["missing_components"]
+            skills.append(item_dict)
 
         return skills
 

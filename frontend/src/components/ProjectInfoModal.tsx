@@ -147,6 +147,18 @@ export function ProjectInfoModal({ isOpen, onClose }: ProjectInfoModalProps) {
               </div>
             </div>
           </div>
+
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+            <Info size={18} color="#f59e0b" style={{ marginTop: '2px', flexShrink: 0 }} />
+            <div>
+              <div style={{ fontWeight: 600, fontSize: '0.9rem', color: '#fbbf24' }}>Taxonomy & Market Data Attribution</div>
+              <div style={{ fontSize: '0.82rem', color: '#94a3b8', lineHeight: '1.5' }}>
+                Skill metadata includes information from the O*NET 31.0 Database by USDOL/ETA and skill concepts
+                from the European Commission ESCO v1.2.1 classification (both used under CC BY 4.0; no endorsement implied).
+                Career requirement profiles and legacy salary bands remain manually curated with unverified market provenance.
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Footer info */}

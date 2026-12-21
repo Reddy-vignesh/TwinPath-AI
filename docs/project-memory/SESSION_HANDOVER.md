@@ -28,6 +28,9 @@
 
 ---
 
-## 3. Exact Next Action
+## 3. Stage 4B.3 & 4B.4 Local Implementation Candidate (`VERIFIED`, NOT MERGED)
 
-Stage 4A is complete. Await explicit instruction before beginning **Stage 4B** (or optionally authorize a disposable live guest smoke check / branch cleanup).
+- **Branch:** `impl/stage4b-exp4-taxonomy` (branched from `exp/4b2-exp4` @ `761bfd643a0be3d0ace2c691be5505125635543d`).
+- **Canonical `main` & Production:** Untouched (`main` @ `2d8606bb88bd3ce974c4e28d007f4b1027c10166`; live Render runtime `2339cf6d2ca3f8ba51693d46fd763a27f865cf36`).
+- **Verification Summary:** Backend `102 passed` (`ruff`/`black`/`mypy` clean), Frontend `8 passed` (`oxlint`/`tsc`/`vite build` clean), Chrome CDP E2E `15/15`, PG `17.12` catalog/UUID/RLS/idempotency/rollback suite passed, 5-round interleaved perf all within `+25%` budget (`peak RSS 149.66 MB`).
+- **Exact Next Action:** Await independent supervisor review of `TwinPath_AI_Stage_4B_Implementation_Review.zip` and explicit owner authorization before merging `impl/stage4b-exp4-taxonomy` into `main` or executing production rollout.

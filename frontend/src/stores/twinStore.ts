@@ -31,9 +31,21 @@ export interface Recommendation {
       priority?: string;
       gap?: number;
       is_required?: boolean;
+      match_status?: string;
+      requires_confirmation?: boolean;
+      confirmation_sources?: string[];
+      missing_components?: string[];
     }>;
     strengths?: Array<string | { skill?: string; name?: string; current_level?: number }>;
     priority_learning?: Array<{ skill?: string; name?: string; gap?: number }>;
+    flagged_requirements?: Array<{
+      skill?: string;
+      canonical_skill?: string;
+      entity_type?: string;
+      reason?: string;
+      excluded_from_scoring?: boolean;
+    }>;
+    scoring_notes?: string[];
   };
   explanation?: {
     top_reasons?: string[];

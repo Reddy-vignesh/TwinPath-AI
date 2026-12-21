@@ -322,8 +322,44 @@ _LIST_LINE_RE = re.compile(
 )
 
 
+_EXCEL_PREP_RE = re.compile(r"^\s+(?:at|in|on|with|within)\b", re.IGNORECASE)
+_GO_VERB_RE = re.compile(
+    r"(?:let'?s|ready\s+to|want\s+to|plan\s+to|plans\s+to|have\s+to|need\s+to|going\s+to|can|will|to)\s+$",
+    re.IGNORECASE,
+)
+_GO_AFTER_RE = re.compile(
+    r"^\s+(?:far|ahead|beyond|into|through|over|on|up|down|out|for)\b",
+    re.IGNORECASE,
+)
+_R_AND_D_RE = re.compile(r"^\s*&\s*d\b", re.IGNORECASE)
+_R_GRADE_RE = re.compile(r"\b(?:grade|level|part|plan|option)\s+$", re.IGNORECASE)
+_HELM_PREP_RE = re.compile(r"(?:at\s+the|taking\s+the|to\s+the|the)\s+$", re.IGNORECASE)
+_NET_PREP_RE = re.compile(
+    r"\b(?:social|professional|campus|student|business|annual|alumni|career)\s+$",
+    re.IGNORECASE,
+)
+_BLOOMBERG_AFTER_RE = re.compile(r"^\s+(?:news|media|daily|article|tv|radio)\b", re.IGNORECASE)
+
+
+@lru_cache(maxsize=64)
+def _compile_keyword_patterns(keys: tuple[str, ...]) -> tuple[re.Pattern[str], ...]:
+    return tuple(re.compile(rf"(?<![\w+#.]){re.escape(kw)}(?![\w+#.])") for kw in keys)
+
+
 def _has_any_keyword(text_cf: str, keys: tuple[str, ...]) -> bool:
-    return any(re.search(rf"(?<![\w+#.]){re.escape(kw)}(?![\w+#.])", text_cf) for kw in keys)
+    return any(pat.search(text_cf) is not None for pat in _compile_keyword_patterns(keys))
+
+
+@lru_cache(maxsize=1024)
+def _compile_surface_pattern(surface: str, rule: str) -> re.Pattern[str]:
+    flags = 0 if rule in {"go_guarded", "r_guarded", "helm_guarded"} else re.IGNORECASE
+    extra = r"(?!\s*script)" if surface.casefold() == "java" else ""
+    return re.compile(rf"(?<![\w+#.]){re.escape(surface)}(?![\w+#]){extra}", flags)
+
+
+@lru_cache(maxsize=128)
+def _compile_qual_pattern(pat: str) -> re.Pattern[str]:
+    return re.compile(pat)
 
 
 def _clause_passes_gate(
@@ -349,7 +385,7 @@ def _clause_passes_gate(
             return True
         if matched_token != "Excel":
             return False
-        if re.match(r"^\s+(?:at|in|on|with|within)\b", after, re.IGNORECASE):
+        if _EXCEL_PREP_RE.match(after):
             return False
         return is_list_line or _has_any_keyword(
             full_doc_cf,
@@ -369,15 +405,9 @@ def _clause_passes_gate(
             return True
         if matched_token != "Go":
             return False
-        if re.search(
-            r"(?:let'?s|ready\s+to|want\s+to|plan\s+to|plans\s+to|have\s+to|need\s+to|going\s+to|can|will|to)\s+$",
-            before,
-            re.IGNORECASE,
-        ):
+        if _GO_VERB_RE.search(before):
             return False
-        if re.match(
-            r"^\s+(?:far|ahead|beyond|into|through|over|on|up|down|out|for)\b", after, re.IGNORECASE
-        ):
+        if _GO_AFTER_RE.match(after):
             return False
         return is_list_line or _has_any_keyword(
             clause_cf,
@@ -389,9 +419,9 @@ def _clause_passes_gate(
             return True
         if matched_token != "R":
             return False
-        if re.match(r"^\s*&\s*d\b", after, re.IGNORECASE):
+        if _R_AND_D_RE.match(after):
             return False
-        if re.search(r"\b(?:grade|level|part|plan|option)\s+$", before, re.IGNORECASE):
+        if _R_GRADE_RE.search(before):
             return False
         return is_list_line or _has_any_keyword(
             full_doc_cf,
@@ -409,7 +439,7 @@ def _clause_passes_gate(
     if rule_name == "helm_guarded":
         if matched_token != "Helm":
             return False
-        if re.search(r"(?:at\s+the|taking\s+the|to\s+the|the)\s+$", before, re.IGNORECASE):
+        if _HELM_PREP_RE.search(before):
             return False
         return _has_any_keyword(
             full_doc_cf, ("kubernetes", "k8s", "chart", "charts", "docker", "terraform", "devops")
@@ -431,17 +461,13 @@ def _clause_passes_gate(
     if rule_name == "network_guarded":
         if matched_token.casefold() in {"computer networking", "tcp/ip"}:
             return True
-        if re.search(
-            r"\b(?:social|professional|campus|student|business|annual|alumni|career)\s+$",
-            before,
-            re.IGNORECASE,
-        ):
+        if _NET_PREP_RE.search(before):
             return False
         return _has_any_keyword(clause_cf, _CONTEXT_KEYWORDS["network"])
     if rule_name == "bloomberg_guarded":
         if matched_token.casefold() == "bloomberg terminal":
             return True
-        if re.match(r"^\s+(?:news|media|daily|article|tv|radio)\b", after, re.IGNORECASE):
+        if _BLOOMBERG_AFTER_RE.match(after):
             return False
         return _has_any_keyword(clause_cf, _CONTEXT_KEYWORDS["finance"])
     if rule_name == "android_dev_context":
@@ -476,14 +502,56 @@ class TaxonomyRegistry:
         }
         self._composite_members: dict[str, tuple[str, ...]] = {}
         self._atomic_to_composites: dict[str, list[str]] = {}
+
+        def _register_composite(comp_name: str, components: tuple[str, ...] | list[str]) -> None:
+            scf = comp_name.casefold()
+            prev = list(self._composite_members.get(scf, ()))
+            for target in components:
+                if target not in prev:
+                    prev.append(target)
+                self._atomic_to_composites.setdefault(target.casefold(), [])
+                if scf not in self._atomic_to_composites[target.casefold()]:
+                    self._atomic_to_composites[target.casefold()].append(scf)
+            self._composite_members[scf] = tuple(prev)
+
+        for concept in self.snapshot.concepts:
+            if concept.components:
+                _register_composite(concept.name, concept.components)
         for rel in self.snapshot.relations:
             if rel.rel_type == "composite_membership":
-                scf = rel.source.casefold()
-                prev = list(self._composite_members.get(scf, ()))
-                if rel.target not in prev:
-                    prev.append(rel.target)
-                self._composite_members[scf] = tuple(prev)
-                self._atomic_to_composites.setdefault(rel.target.casefold(), []).append(scf)
+                _register_composite(rel.source, (rel.target,))
+        for rule in self.snapshot.career_rules.values():
+            if rule.get("status") == "composite" and rule.get("components"):
+                _register_composite(rule["canonical"], rule["components"])
+
+        # Precompile static alias candidates for zero-overhead per-resume extraction
+        self._static_alias_candidates: list[tuple[str, str, str, re.Pattern[str]]] = []
+        self._static_alias_surfaces_cf: set[str] = set()
+        for spec in self._aliases_by_cf.values():
+            acf = spec.alias.casefold()
+            if acf not in self._static_alias_surfaces_cf:
+                self._static_alias_surfaces_cf.add(acf)
+                self._static_alias_candidates.append(
+                    (
+                        spec.alias,
+                        spec.canonical,
+                        spec.context_rule,
+                        _compile_surface_pattern(spec.alias, spec.context_rule),
+                    )
+                )
+
+    def composite_components(self, skill_name: str | None) -> tuple[str, ...]:
+        """Return component display names when skill_name (or its canonical) is a composite."""
+        canon_cf = self.canonical_name(skill_name).casefold()
+        return self._composite_members.get(canon_cf, ())
+
+    def owning_composites(self, skill_name: str | None) -> tuple[str, ...]:
+        """Return composite display names that include atomic skill_name."""
+        canon_cf = self.canonical_name(skill_name).casefold()
+        return tuple(
+            self._concepts_by_cf[oc].name if oc in self._concepts_by_cf else oc
+            for oc in self._atomic_to_composites.get(canon_cf, [])
+        )
 
     def seed_tuples(self) -> list[tuple[str, str, str]]:
         return [
@@ -545,34 +613,38 @@ class TaxonomyRegistry:
         canon_cf = canon.casefold()
         cat = rule.get("category") or self.resolve_category(canon)
 
+        # Conservative policy: flagged concepts NEVER receive automatic proficiency credit.
         if rule.get("status") == "flagged_ambiguous_or_non_skill":
-            direct = user_skill_map.get(
-                canon_cf, user_skill_map.get(req_name.strip().casefold(), 0)
-            )
-            return direct, cat, "flagged_review", None
+            return 0, cat, "flagged_review", None
 
         if rule.get("status") == "composite" and rule.get("components"):
             comps = list(rule["components"])
             direct_comp = user_skill_map.get(canon_cf, 0)
+            levels = [user_skill_map.get(c.casefold(), 0) for c in comps]
+            all_met = all(lv > 0 for lv in levels)
+            if direct_comp > 0 and all_met:
+                return max(direct_comp, min(levels)), cat, "exact_composite", None
             if direct_comp > 0:
                 return direct_comp, cat, "exact_composite", None
-            levels = [user_skill_map.get(c.casefold(), 0) for c in comps]
-            if all(lv > 0 for lv in levels):
+            if all_met:
                 return min(levels), cat, "all_components_met", None
             if any(lv > 0 for lv in levels):
-                avg_partial = sum(levels) // len(comps) // 2
                 missing = [c for c, lv in zip(comps, levels, strict=True) if lv == 0]
-                return max(1, min(4, avg_partial)), cat, "partial_composite", missing
+                return 0, cat, "partial_composite_unconfirmed", missing
             return 0, cat, "missing", comps
 
         direct = user_skill_map.get(canon_cf, 0)
         if direct > 0:
             return direct, cat, "exact", None
 
-        owning_comps = self._atomic_to_composites.get(canon_cf, [])
-        best_comp = max((user_skill_map.get(oc, 0) for oc in owning_comps), default=0)
-        if best_comp > 0:
-            return max(1, best_comp // 2), cat, "partial_from_composite", None
+        owning_comps = [
+            self._concepts_by_cf[oc].name if oc in self._concepts_by_cf else oc
+            for oc in self._atomic_to_composites.get(canon_cf, [])
+            if user_skill_map.get(oc, 0) > 0
+        ]
+        if owning_comps:
+            # Option A: no composite // 2 proficiency inheritance; require explicit confirmation.
+            return 0, cat, "composite_confirmation_required", owning_comps
 
         return 0, cat, "missing", None
 
@@ -582,7 +654,13 @@ class TaxonomyRegistry:
             return []
         hits = []
         for alias_cf, spec in self._aliases_by_cf.items():
-            if q_cf in alias_cf:
+            if alias_cf == q_cf or (
+                len(q_cf) >= 3
+                and (
+                    alias_cf.startswith(q_cf)
+                    or any(tok == q_cf for tok in alias_cf.replace("-", " ").split())
+                )
+            ):
                 hits.append(spec.canonical)
         return list(dict.fromkeys(hits))
 
@@ -595,19 +673,18 @@ class TaxonomyRegistry:
         allowed_clauses = [c for c in clauses if not _EXCLUDED_CLAUSE_RE.search(c)]
         doc_cf = "\n".join(allowed_clauses).casefold()
 
-        candidates: list[tuple[str, str, str]] = []
-        seen_surface: set[str] = set()
-
-        for spec in self._aliases_by_cf.values():
-            if spec.alias.casefold() not in seen_surface:
-                candidates.append((spec.alias, spec.canonical, spec.context_rule))
-                seen_surface.add(spec.alias.casefold())
+        candidates: list[tuple[str, str, str, re.Pattern[str]]] = list(
+            self._static_alias_candidates
+        )
+        seen_surface = set(self._static_alias_surfaces_cf)
 
         for name_cf, skill_obj in db_skills_by_name.items():
-            canon = self.canonical_name(skill_obj.name)
-            gate = _AMBIGUOUS_CANONICAL_GATES.get(canon.casefold(), "unconditional")
             if name_cf not in seen_surface:
-                candidates.append((skill_obj.name, canon, gate))
+                canon = self.canonical_name(skill_obj.name)
+                gate = _AMBIGUOUS_CANONICAL_GATES.get(canon.casefold(), "unconditional")
+                candidates.append(
+                    (skill_obj.name, canon, gate, _compile_surface_pattern(skill_obj.name, gate))
+                )
                 seen_surface.add(name_cf)
 
         candidates.sort(key=lambda item: (-len(item[0]), item[0].casefold()))
@@ -615,16 +692,10 @@ class TaxonomyRegistry:
         matched_canonicals: dict[str, str] = {}
         for clause in allowed_clauses:
             occupied: list[tuple[int, int]] = []
-            for surface, canonical, rule in candidates:
+            for surface, canonical, rule, pattern in candidates:
                 canon_cf = canonical.casefold()
                 if canon_cf in matched_canonicals:
                     continue
-                flags = 0 if rule in {"go_guarded", "r_guarded", "helm_guarded"} else re.IGNORECASE
-                extra = r"(?!\s*script)" if surface.casefold() == "java" else ""
-                pattern = re.compile(
-                    rf"(?<![\w+#.]){re.escape(surface)}(?![\w+#]){extra}",
-                    flags,
-                )
                 for m in pattern.finditer(clause):
                     s_idx, e_idx = m.span()
                     if any(not (e_idx <= os or s_idx >= oe) for os, oe in occupied):
@@ -658,7 +729,7 @@ class TaxonomyRegistry:
         quals: list[dict[str, Any]] = []
         for q in self.snapshot.qualifications:
             for pat in q.get("patterns", []):
-                if re.search(pat, text):
+                if _compile_qual_pattern(pat).search(text):
                     quals.append(
                         {
                             "name": q["name"],

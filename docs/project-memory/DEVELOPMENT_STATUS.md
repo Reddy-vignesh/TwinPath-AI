@@ -45,10 +45,17 @@
   - **Fix C (Unsupported UI Claims & Hygiene):** Removed static fabricated metrics (`"95% vector accuracy"`, `"+14.2% salary trajectory gain"`, `"Monte Carlo Sandbox Ready"`, `"~3%"`, `"U.S. USD"`, fake GitHub/LinkedIn skill verification/scraping claims) across modals and pages; promoted sanitized `frontend/tests/e2e_browser_cdp.py`.
 - **Pre- & Post-Merge Verification:** Executed SQLite `pytest` (`80 passed`, `75%` branch+stmt coverage), `ruff`/`black`/`mypy` (`0` issues), isolated PostgreSQL `17.12` compatibility/concurrency/savepoint-recovery suite (`7 / 7 passed`), frontend `npm test` (`8 passed`), `oxlint` (`0`), `tsc`, `vite build`, `STAGE4A-FIXED` ASGI HTTP benchmark, `14 / 14` isolated Chrome CDP E2E tests, PR #3 CI (`5 / 5`), `main @ 2339cf6` CI (`5 / 5`), Render `twinpath-ai` & `twinpath-backend` `live` (`2339cf6`), Supabase `twinpath-db` (`cb0432bf2701`, `19/19` RLS, `anon_auth_grant_count = 0`, `0` FK orphans), and read-only production HTTP probes (`98/98` catalog UUIDs, `401` fail-closed auth & PostgREST, `404` docs, CORS `200`/`400`).
 
+## 2C. Stage 4B.3 & 4B.4 Implementation Candidate (`impl/stage4b-exp4-taxonomy`, NOT YET MERGED)
+
+- **Selected Architecture:** `EXP-4` (`TaxonomyRegistry` + `FileBackedTaxonomyBackend`, zero DB schema changes; `EXP-2` retained on `exp/4b2-exp2` as future storage alternative).
+- **Implemented Hardening:** Failing-before -> passing-after `backend/tests/test_stage4b_taxonomy.py` (`22` tests); conservative flagged-concept exclusion (`0` proficiency, excluded from numeric scoring & roadmaps); Option A composite handling (no `composite // 2` credit, deduplication across vector/gap/salary); precompiled regex caching; short-query alias fix (`?q=r`); canonical duplicate `409` guard in `TwinDataService.add_skill`; single-pass `skill_gap_analyzer.analyze` in `RecommendationEngine.recommend`; UI display of flagged requirements, confirmation hints, and CC BY 4.0 attribution (`O*NET 31.0`, `ESCO v1.2.1`).
+- **Local Verification Results:** Backend `pytest` `102 passed`, `ruff` `0` errors, `black --check` `97` unchanged, `mypy` `0` issues (`96` files); Frontend `npm test` `8 passed`, `oxlint` `0`, `tsc -b && vite build` exit `0`; Headless Chrome CDP E2E **`15 / 15` passed** (`0` JS page errors); Isolated PostgreSQL `17.12` verification passed (`alembic=cb0432bf2701`, `19/19` RLS, `0` grants, `0` orphans, `81` inserted / `0` idempotent restarts 2–3, `180` total, `0` UUID mismatches, custom skills intact, rollback drill preserved post-deploy custom skill & `6` `user_skills`); 5-round interleaved perf (`150` samples/endpoint/variant) within `+25%` budget on all 4 endpoints (`upload_resume -34.79%`, `recommendations -49.64%`, `simulations -36.60%`, `skills_catalog +18.00%`; peak RSS `149.66 MB`).
+- **Production Impact:** **Zero** (`main` untouched at `2d8606b`; live Render services remain `2339cf6`).
+
 ---
 
 ## 3. Current Immediate Priorities
 
-1. Stage 4A is released and verified live on `main` (`2339cf6`). Rollback checkpoint remains `567a8ae`.
-2. Next development stage: **Stage 4B** (only after owner initiates it); do not mix Stage 4A closure with Stage 4B taxonomy/ML changes prematurely.
-3. Optional: if owner later authorizes a disposable live guest write smoke test (`POST /auth/guest` -> immediate `DELETE /auth/me`), execute interactive write checks on production; otherwise keep live DB strictly untouched. Confirm later with owner whether `fix/stage4a-critical-correctness`, `staging`, and `project_recovery_audit` branches may be retired.
+1. Submit `TwinPath_AI_Stage_4B_Implementation_Review.zip` for independent supervisor review and obtain explicit owner authorization before merging `impl/stage4b-exp4-taxonomy` into `main` (which triggers automatic Render production deployments).
+2. Follow the prepared pre-release private `pg_dump` backup, catalog snapshot, idempotent seeding, and separate data rollback procedure during authorized rollout.
+3. Optional: execute live interactive `password_reset` OTP UI check and confirm retirement of merged legacy branches (`fix/stage4a-critical-correctness`, `staging`, `project_recovery_audit`).

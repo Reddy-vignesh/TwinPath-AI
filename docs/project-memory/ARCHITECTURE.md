@@ -1,6 +1,6 @@
 # Application Architecture — Decision Twin AI (TwinPath AI)
 
-> **Status:** VERIFIED against commit `530a875` (`main`) on 2026-12-09.
+> **Status:** VERIFIED locally on branch `impl/stage4b-exp4-taxonomy` (based on `exp/4b2-exp4` @ `761bfd6`, off `main` @ `2d8606b`; live production remains `2339cf6`).
 
 ---
 
@@ -54,7 +54,10 @@ Aggregated under `/api/v1` in `app/api/v1/router.py`:
 11. `admin.py`, `analytics.py`, `feedback.py`: Admin management (live DB role verification), behavior/analytics, feedback reports.
 
 ### ML & Intelligence Pipeline (`app/ml/` & `app/services/`)
-- **Singleton Index (`recommendation_service.py`):** `ensure_index_built(session)` queries active `Career` rows ordered by `Career.id`, hashes the canonical JSON into a SHA-256 signature under `_index_lock`, and rebuilds the in-memory `CareerVectorStore` (`IndexFlatIP`) whenever the DB catalog changes.
+- **ML & Intelligence Pipeline (`app/ml/` & `app/services/`):**
+  - `taxonomy_registry.py` + `taxonomy_data.json`: Shared canonical `TaxonomyRegistry` (`FileBackedTaxonomyBackend`, `174` canonical skills + `6` legacy showcase composites, `36` context-gated aliases, `21` typed relations, `1` qualification definition) with precompiled regex caches (`@lru_cache`).
+  - Conservative semantic rules: `7` flagged ambiguous/non-skill preferred concepts (`CFA`, `Compliance`, `Industry Expertise`, `Networking`, `Programming`, `Publishing`, `Simulation` — `8` career-skill pairs) receive `0` proficiency and are excluded from numeric denominators & roadmaps; Option A composite handling grants zero `composite // 2` inferred proficiency and deduplicates composite + component pairs across vectors, gaps, and salary experience.
+- **Singleton Index (`recommendation_service.py`):** `ensure_index_built(session)` queries active `Career` rows ordered by `Career.id`, hashes the canonical JSON **and** `get_taxonomy_registry().version_hash` into a SHA-256 signature under `_index_lock`, and rebuilds the in-memory `CareerVectorStore` (`IndexFlatIP`) whenever the DB catalog or taxonomy bundle changes.
 - **216D Vector Layout (`feature_engineering.py`):**
   - `[0:32]` Academic (`32D`)
   - `[32:96]` Skill (`64D`)

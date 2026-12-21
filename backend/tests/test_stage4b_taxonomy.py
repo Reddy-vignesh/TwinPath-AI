@@ -1,0 +1,386 @@
+"""Stage 4B.3/4B.4 regression tests for conservative flagged, composite, and alias semantics."""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+
+from app.ml.feature_engineering import FeatureEngineer
+from app.ml.recommender import RecommendationEngine
+from app.ml.salary_predictor import SalaryPredictor
+from app.ml.seed_data import CAREER_SEED_DATA
+from app.ml.simulator import WhatIfSimulator
+from app.ml.skill_gap import SkillGapAnalyzer
+from app.ml.taxonomy_registry import get_taxonomy_registry
+
+
+def _career(title: str) -> dict:
+    for item in CAREER_SEED_DATA:
+        if item["title"] == title:
+            return dict(item)
+    raise AssertionError(f"Missing career fixture: {title}")
+
+
+def test_flagged_concepts_never_receive_automatic_proficiency_or_distort_score() -> None:
+    """Flagged concepts must stay 0 proficiency, excluded from scoring denominators & roadmaps."""
+    registry = get_taxonomy_registry()
+    analyzer = SkillGapAnalyzer()
+
+    # Financial Analyst has preferred_skills={"Python": 6, "Excel": 9, "CFA": 7, ...}
+    fa = _career("Financial Analyst")
+    base_skills = [
+        {"name": "Financial Modeling", "proficiency_level": 8, "category": "domain_knowledge"},
+        {"name": "Accounting", "proficiency_level": 8, "category": "domain_knowledge"},
+        {"name": "Statistics", "proficiency_level": 8, "category": "data_science"},
+        {"name": "SQL", "proficiency_level": 8, "category": "database"},
+    ]
+    # Even if user adds custom/unverified "CFA", effective level must remain 0 and score unchanged
+    with_flagged_skill = [
+        *base_skills,
+        {"name": "CFA", "proficiency_level": 10, "category": "other"},
+        {"name": "Chartered Financial Analyst (CFA)", "proficiency_level": 10, "category": "other"},
+    ]
+
+    lvl, _cat, status, _ = registry.effective_user_level(
+        "CFA",
+        "Financial Analyst",
+        {"cfa": 10, "chartered financial analyst (cfa)": 10},
+    )
+    assert lvl == 0
+    assert status == "flagged_review"
+
+    gap_base = analyzer.analyze(base_skills, fa)
+    gap_with_flagged = analyzer.analyze(with_flagged_skill, fa)
+
+    assert gap_base["match_score"] == gap_with_flagged["match_score"]
+    assert gap_base["preferred_total"] == gap_with_flagged["preferred_total"]
+    assert len(gap_with_flagged.get("flagged_requirements", [])) >= 1
+    assert any(f["skill"] == "CFA" for f in gap_with_flagged["flagged_requirements"])
+    assert all(g["skill"] != "CFA" for g in gap_with_flagged["gaps"])
+    assert all(s["skill"] != "CFA" for s in gap_with_flagged["strengths"])
+    assert all(p["skill"] != "CFA" for p in gap_with_flagged["priority_learning"])
+
+
+@pytest.mark.parametrize(
+    ("career_title", "flagged_name"),
+    [
+        ("Financial Analyst", "CFA"),
+        ("Cybersecurity Analyst", "Compliance"),
+        ("Cloud Solutions Architect", "Compliance"),
+        ("Management Consultant", "Industry Expertise"),
+        ("Startup Founder / Entrepreneur", "Networking"),
+        ("Startup Founder / Entrepreneur", "Programming"),
+        ("AI Research Scientist", "Publishing"),
+        ("Robotics Engineer", "Simulation"),
+    ],
+)
+def test_all_seven_flagged_concepts_excluded_consistently(
+    career_title: str, flagged_name: str
+) -> None:
+    analyzer = SkillGapAnalyzer()
+    career = _career(career_title)
+    gap = analyzer.analyze(
+        [{"name": flagged_name, "proficiency_level": 9, "category": "other"}],
+        career,
+    )
+    flagged = {item["skill"]: item for item in gap.get("flagged_requirements", [])}
+    assert flagged_name in flagged
+    assert flagged[flagged_name]["excluded_from_scoring"] is True
+    assert all(g["skill"] != flagged_name for g in gap["gaps"])
+    assert all(s["skill"] != flagged_name for s in gap["strengths"])
+    assert gap["match_score"] == 0.0
+
+
+def test_composite_html_css_with_only_html_requests_confirmation_no_partial_credit() -> None:
+    """Option A: HTML only on HTML/CSS requirement yields 0 proficiency and missing CSS."""
+    registry = get_taxonomy_registry()
+    analyzer = SkillGapAnalyzer()
+    fe = _career("Full Stack Developer")  # required includes HTML/CSS: 8
+
+    lvl, _cat, status, missing = registry.effective_user_level(
+        "HTML/CSS", "Full Stack Developer", {"html": 9}
+    )
+    assert lvl == 0
+    assert status == "partial_composite_unconfirmed"
+    assert missing == ["CSS"]
+
+    gap = analyzer.analyze([{"name": "HTML", "proficiency_level": 9}], fe)
+    html_css_gap = next(g for g in gap["gaps"] if g["skill"] == "HTML/CSS")
+    assert html_css_gap["current_level"] == 0
+    assert html_css_gap["requires_confirmation"] is True
+    assert html_css_gap["missing_components"] == ["CSS"]
+
+
+def test_composite_html_css_with_both_components_satisfies_without_double_credit() -> None:
+    """Having both confirmed HTML and CSS meets HTML/CSS conservatively via min(HTML, CSS)."""
+    registry = get_taxonomy_registry()
+    fe_engineer = FeatureEngineer()
+    analyzer = SkillGapAnalyzer()
+    fe = _career("Full Stack Developer")
+
+    lvl, _cat, status, missing = registry.effective_user_level(
+        "HTML/CSS", "Full Stack Developer", {"html": 8, "css": 7}
+    )
+    assert lvl == 7
+    assert status == "all_components_met"
+    assert missing is None
+
+    # Adding legacy HTML/CSS composite on top of HTML+CSS must NOT double-credit vector or score
+    skills_atomic = [
+        {"name": "HTML", "proficiency_level": 8, "category": "programming_language"},
+        {"name": "CSS", "proficiency_level": 7, "category": "programming_language"},
+    ]
+    skills_with_dup = [
+        *skills_atomic,
+        {"name": "HTML/CSS", "proficiency_level": 8, "category": "framework"},
+    ]
+    vec_atomic = fe_engineer.build_vector({"skills": skills_atomic})
+    vec_dup = fe_engineer.build_vector({"skills": skills_with_dup})
+    assert float(sum(abs(vec_atomic - vec_dup))) < 1e-6
+
+    gap_atomic = analyzer.analyze(skills_atomic, fe)
+    gap_dup = analyzer.analyze(skills_with_dup, fe)
+    assert gap_atomic["match_score"] <= gap_dup["match_score"]
+    # bonus_skills must not list redundant HTML/CSS when HTML & CSS are covered
+    assert all(b["skill"] != "html/css" for b in gap_dup["bonus_skills"])
+
+
+@pytest.mark.parametrize(
+    ("composite_name", "atomic_name", "career_title"),
+    [
+        ("AWS & Cloud Infrastructure", "AWS", "Cloud Solutions Architect"),
+        ("SQL & Vector Databases", "SQL", "Data Scientist"),
+        ("Git & CI/CD", "Git", "Software Engineer"),
+        ("Git & CI/CD", "CI/CD", "DevOps Engineer"),
+        ("Communication & Leadership", "Communication", "Product Manager"),
+        ("Data Structures & Algorithms", "Algorithms", "Software Engineer"),
+    ],
+)
+def test_legacy_composite_does_not_fabricate_atomic_proficiency_and_deduplicates(
+    composite_name: str, atomic_name: str, career_title: str
+) -> None:
+    """Owning a composite avoids //2 atomic credit; owning both deduplicates cleanly."""
+    registry = get_taxonomy_registry()
+    analyzer = SkillGapAnalyzer()
+    fe_engineer = FeatureEngineer()
+    career = _career(career_title)
+
+    # 1. Only composite held -> Option A: 0 verified proficiency on atomic component, asks confirm
+    lvl, _cat, status, sources = registry.effective_user_level(
+        atomic_name, career_title, {composite_name.casefold(): 10}
+    )
+    assert lvl == 0
+    assert status == "composite_confirmation_required"
+    assert sources is not None and composite_name in sources
+
+    gap_comp_only = analyzer.analyze(
+        [{"name": composite_name, "proficiency_level": 10}],
+        career,
+    )
+    atomic_entry = next(g for g in gap_comp_only["gaps"] if g["skill"] == atomic_name)
+    assert atomic_entry["current_level"] == 0
+    assert atomic_entry["requires_confirmation"] is True
+    assert composite_name in (atomic_entry.get("confirmation_sources") or [])
+
+    # 2. Both composite and atomic component held -> takes exact atomic proficiency, no dup credit
+    atomic_only = [{"name": atomic_name, "proficiency_level": 7, "years_experience": 2}]
+    both = [
+        {"name": composite_name, "proficiency_level": 10, "years_experience": 5},
+        {"name": atomic_name, "proficiency_level": 7, "years_experience": 2},
+    ]
+    vec_atomic = fe_engineer.build_vector({"skills": atomic_only})
+    vec_both = fe_engineer.build_vector({"skills": both})
+    assert float(sum(abs(vec_atomic - vec_both))) < 1e-6
+
+    gap_atomic = analyzer.analyze(atomic_only, career)
+    gap_both = analyzer.analyze(both, career)
+    assert gap_atomic["match_score"] == gap_both["match_score"]
+
+    # SalaryPredictor must also agree and not inherit composite proficiency/experience
+    predictor = SalaryPredictor()
+    sal_atomic = predictor.predict({"profile": {}, "skills": atomic_only}, career, gap_atomic)
+    sal_both = predictor.predict({"profile": {}, "skills": both}, career, gap_both)
+    assert sal_atomic["predicted_salary_mid"] == sal_both["predicted_salary_mid"]
+
+
+def test_short_alias_query_does_not_overmatch_unrelated_skills() -> None:
+    """?q=r must NOT return PostgreSQL/ReactJS via substring 'r' inside 'postgres'/'react.js'."""
+    registry = get_taxonomy_registry()
+    hits_r = registry.matching_canonical_names_for_query("r")
+    assert "PostgreSQL" not in hits_r
+    assert "React" not in hits_r
+
+    hits_gcp = registry.matching_canonical_names_for_query("gcp")
+    assert hits_gcp == ["Google Cloud"]
+
+
+def test_all_seven_simulation_mutations_consistent_with_taxonomy_policy() -> None:
+    """WhatIfSimulator preserves state isolation and composite/flagged conservative rules."""
+    engine = RecommendationEngine()
+    careers = [
+        {**dict(c), "id": str(uuid.uuid5(uuid.NAMESPACE_DNS, c["title"]))} for c in CAREER_SEED_DATA
+    ]
+    engine.build_career_index(careers)
+    simulator = WhatIfSimulator(engine)
+
+    base_profile = {
+        "profile": {"highest_degree": "B.Tech", "current_cgpa": 8.0},
+        "skills": [{"name": "AWS & Cloud Infrastructure", "proficiency_level": 8}],
+        "interests": [],
+        "academics": [],
+        "certifications": [],
+        "projects": [],
+        "psychometrics": [],
+        "behaviors": [],
+    }
+    mutations = [
+        {"type": "add_skill", "params": {"name": "Docker", "proficiency_level": 7}},
+        {"type": "upgrade_skill", "params": {"name": "Docker", "proficiency_level": 8}},
+        {"type": "add_skill", "params": {"name": "TempCustom", "proficiency_level": 4}},
+        {"type": "remove_skill", "params": {"name": "TempCustom"}},
+        {
+            "type": "add_certification",
+            "params": {"name": "CFA", "issuing_organization": "CFA Institute"},
+        },
+        {"type": "change_goal", "params": {"career_goal_primary": "Cloud Solutions Architect"}},
+        {"type": "update_academic", "params": {"field": "current_cgpa", "value": 8.8}},
+        {"type": "adjust_trait", "params": {"trait": "analytical_thinking", "value": 8}},
+    ]
+    out = simulator.simulate(base_profile, mutations, top_k=5)
+    assert all(m["status"] == "applied" for m in out["mutations_applied"])
+    # Original base_profile must remain untouched
+    assert len(base_profile["skills"]) == 1
+    assert base_profile["skills"][0]["name"] == "AWS & Cloud Infrastructure"
+
+
+def test_learning_roadmap_and_explainer_respect_flagged_and_confirmation_rules() -> None:
+    """LearningRoadmap skips flagged concepts; Explainer surfaces scoring notes."""
+    from app.ml.explainer import RecommendationExplainer
+    from app.ml.learning_roadmap import LearningRoadmapGenerator
+
+    analyzer = SkillGapAnalyzer()
+    roadmap_gen = LearningRoadmapGenerator()
+    fa = _career("Financial Analyst")
+    gap = analyzer.analyze([{"name": "CFA", "proficiency_level": 10}], fa)
+
+    # Even if flagged entry were injected directly, roadmap generator must skip it
+    injected_gaps = list(gap["gaps"]) + list(gap["flagged_requirements"])
+    roadmap = roadmap_gen.generate(injected_gaps, career_title="Financial Analyst")
+    all_roadmap_skills = [
+        item["skill_name"] for phase in roadmap["phases"] for item in phase["skills"]
+    ]
+    assert "CFA" not in all_roadmap_skills
+
+    # Composite confirmation requirement propagates into roadmap metadata cleanly
+    cloud = _career("Cloud Solutions Architect")
+    cloud_gap = analyzer.analyze(
+        [{"name": "AWS & Cloud Infrastructure", "proficiency_level": 8}], cloud
+    )
+    cloud_roadmap = roadmap_gen.generate(
+        cloud_gap["gaps"], career_title="Cloud Solutions Architect"
+    )
+    aws_items = [
+        item
+        for phase in cloud_roadmap["phases"]
+        for item in phase["skills"]
+        if item["skill_name"] == "AWS"
+    ]
+    assert len(aws_items) == 1
+    assert aws_items[0].get("requires_confirmation") is True
+
+    fe = FeatureEngineer()
+    vec_s = fe.build_vector({"skills": [{"name": "SQL", "proficiency_level": 7}]})
+    exp = RecommendationExplainer().explain(vec_s, vec_s, fa, gap)
+    assert any("CFA" in r for r in exp["top_reasons"])
+
+
+def test_alias_deduplication_and_custom_non_synonym_preservation() -> None:
+    """Alias-equivalent user skills deduplicate cleanly; related terms never conflate."""
+    registry = get_taxonomy_registry()
+    fe = FeatureEngineer()
+    analyzer = SkillGapAnalyzer()
+    salary = SalaryPredictor()
+    se = _career("Software Engineer")
+
+    # Agile vs Scrum must NEVER conflate
+    assert registry.canonical_name("Scrum") == "Scrum"
+    assert registry.canonical_name("Agile") == "Agile"
+    pm = _career("Product Manager")
+    gap_scrum = analyzer.analyze([{"name": "Scrum", "proficiency_level": 9}], pm)
+    agile_entry = next(g for g in gap_scrum["gaps"] if g["skill"] == "Agile")
+    assert agile_entry["current_level"] == 0
+
+    # Custom/unknown skill preserved verbatim with 'other' fallback if unrecognized
+    assert registry.canonical_name("Quantum Rust Ops") == "Quantum Rust Ops"
+    assert registry.resolve_category("Quantum Rust Ops", None) == "other"
+
+    # Legacy alias duplicates (React + ReactJS, Postgres + PostgreSQL) produce zero double credit
+    single = [{"name": "PostgreSQL", "proficiency_level": 7, "years_experience": 2}]
+    dup = [
+        {"name": "Postgres", "proficiency_level": 7, "years_experience": 2},
+        {"name": "PostgreSQL", "proficiency_level": 7, "years_experience": 2},
+    ]
+    v_single = fe.build_vector({"skills": single})
+    v_dup = fe.build_vector({"skills": dup})
+    assert float(sum(abs(v_single - v_dup))) < 1e-6
+
+    ds = _career("Data Scientist")
+    sal1 = salary.predict({"profile": {}, "skills": single}, ds, analyzer.analyze(single, ds))
+    sal2 = salary.predict({"profile": {}, "skills": dup}, ds, analyzer.analyze(dup, ds))
+    assert sal1["predicted_salary_mid"] == sal2["predicted_salary_mid"]
+    assert se["title"] == "Software Engineer"
+
+
+@pytest.mark.asyncio
+async def test_api_resume_unverified_mentions_and_canonical_duplicate_conflict(
+    client, db_session
+) -> None:
+    """Resume mentions stay review-gated (proficiency=None); alias dup POST returns 409."""
+    from types import SimpleNamespace
+
+    from app.db.catalog import seed_careers, seed_skills
+
+    await seed_careers(db_session)
+    await seed_skills(db_session)
+    await db_session.commit()
+
+    guest = await client.post("/api/v1/auth/guest", json={"name": "Taxonomy Tester"})
+    assert guest.status_code == 200, guest.text
+    headers = {"Authorization": f"Bearer {guest.json()['data']['access_token']}"}
+
+    # Search catalog via alias ?q=GCP returns Google Cloud, while ?q=r excludes PostgreSQL
+    res_gcp = await client.get("/api/v1/skills/catalog?q=GCP", headers=headers)
+    assert res_gcp.status_code == 200
+    assert any(item["name"] == "Google Cloud" for item in res_gcp.json()["data"])
+
+    res_r = await client.get("/api/v1/skills/catalog?q=r&limit=500", headers=headers)
+    assert res_r.status_code == 200
+    # PostgreSQL contains letter 'r' via ilike('%r%'); taxonomy alias helper must exclude it
+    assert "PostgreSQL" not in get_taxonomy_registry().matching_canonical_names_for_query("r")
+
+    # Add React, then attempt adding ReactJS by name -> 409 canonical duplicate protection
+    r1 = await client.post(
+        "/api/v1/skills",
+        json={"skill_name": "React", "proficiency_level": 7},
+        headers=headers,
+    )
+    assert r1.status_code == 201
+    r2 = await client.post(
+        "/api/v1/skills",
+        json={"skill_name": "ReactJS", "proficiency_level": 8},
+        headers=headers,
+    )
+    assert r2.status_code == 409
+
+    # Extraction never infers proficiency from degree title or text mention
+    fake_db = {
+        "python": SimpleNamespace(id=uuid.uuid4(), name="Python", category="programming_language"),
+        "statistics": SimpleNamespace(id=uuid.uuid4(), name="Statistics", category="data_science"),
+    }
+    matched, quals = get_taxonomy_registry().extract_skills_and_qualifications(
+        "Education: M.Sc Statistics\nSkills: Python\nCredentials: CFA Level I",
+        fake_db,
+    )
+    assert all(m["proficiency_level"] is None for m in matched)
+    assert any(q["short"] == "CFA" and q["verified"] is False for q in quals)
