@@ -603,3 +603,77 @@ async def test_api_resume_unverified_mentions_and_canonical_duplicate_conflict(
     )
     assert all(m["proficiency_level"] is None for m in matched)
     assert any(q["short"] == "CFA" and q["verified"] is False for q in quals)
+
+
+def test_seed_manifest_chunking_reconstruction_and_tamper_detection() -> None:
+    """Each chunk stays < 2 KB and rejects missing, duplicate, mixed, or corrupted chunks."""
+    import json
+
+    from app.db.catalog import (
+        MANIFEST_TYPE_SKILL_SEED,
+        build_seed_manifest_chunks,
+        reconstruct_seed_manifest,
+    )
+
+    sample_report = {
+        "inserted_skill_ids": [str(uuid.uuid4()) for _ in range(81)],
+        "inserted_skill_names": [f"Canonical Skill {i}" for i in range(81)],
+        "updated_categories": [
+            {
+                "id": str(uuid.uuid4()),
+                "name": f"Legacy Skill {i}",
+                "old_category": "programming",
+                "new_category": "programming_language",
+            }
+            for i in range(73)
+        ],
+    }
+
+    summary, chunks = build_seed_manifest_chunks(sample_report)
+    assert summary["manifest_type"] == MANIFEST_TYPE_SKILL_SEED
+    assert summary["chunk_total"] == len(chunks)
+    assert len(chunks) > 1
+    for c in chunks:
+        # Simulate full structlog JSON envelope overhead and guarantee strict < 2048 bytes
+        envelope = {
+            "event": "Catalog seed change manifest chunk",
+            "logger": "app.lifespan",
+            "level": "info",
+            "timestamp": "2026-12-21T16:20:00.000000Z",
+            **c,
+        }
+        assert len(json.dumps(envelope).encode("utf-8")) < 2048
+
+    # Out-of-order reconstruction must match verbatim & pass SHA-256 verification
+    rebuilt = reconstruct_seed_manifest(
+        list(reversed(chunks)),
+        expected_manifest_id=summary["manifest_id"],
+        expected_sha256=summary["manifest_sha256"],
+    )
+    assert rebuilt == sample_report
+
+    # Missing chunk detection
+    with pytest.raises(ValueError, match="Missing manifest chunk indices"):
+        reconstruct_seed_manifest(chunks[:-1])
+
+    # Duplicate chunk detection
+    with pytest.raises(ValueError, match="Duplicate chunk_index"):
+        reconstruct_seed_manifest([*chunks, chunks[0]])
+
+    # Corrupted payload detection (valid base64 but altered byte -> SHA-256 mismatch)
+    corrupted = [dict(c) for c in chunks]
+    first = corrupted[0]["payload_b64"]
+    alt = ("B" if first[0] != "B" else "C") + first[1:]
+    corrupted[0]["payload_b64"] = alt
+    with pytest.raises(ValueError, match=r"checksum mismatch|Corrupted base64"):
+        reconstruct_seed_manifest(corrupted)
+
+    # Mixed manifest_id detection
+    mixed = [dict(c) for c in chunks]
+    mixed[-1]["manifest_id"] = str(uuid.uuid4())
+    with pytest.raises(ValueError, match="Mixed or missing manifest_id"):
+        reconstruct_seed_manifest(mixed)
+
+    # Wrong expected_sha256 detection
+    with pytest.raises(ValueError, match="manifest_sha256 header mismatch"):
+        reconstruct_seed_manifest(chunks, expected_sha256="0" * 64)
