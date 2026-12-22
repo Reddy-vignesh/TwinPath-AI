@@ -12,14 +12,13 @@ from __future__ import annotations
 import io
 import re
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import urlsplit
 
 import structlog
 from pypdf import PdfReader
 
-if TYPE_CHECKING:
-    from app.ml.taxonomy_registry import TaxonomyRegistry
+from app.ml.taxonomy_registry import TaxonomyRegistry, allowed_skill_lines
 
 logger = structlog.get_logger(__name__)
 
@@ -27,7 +26,7 @@ MAX_ANNOTATIONS = 500
 MAX_URI_LEN = 2048
 
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}")
-_URL_RE = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
+_URL_RE = re.compile(r"(?<![\w@=:/?&.%-])https?://[^\s<>\"']+", re.IGNORECASE)
 _PHONE_RE = re.compile(r"(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}")
 _GITHUB_RE = re.compile(
     r"(?:https?://)?(?:www\.)?github\.com/([a-zA-Z0-9][a-zA-Z0-9_\-]{0,38})(?:[/?#]|$)",
@@ -36,6 +35,52 @@ _GITHUB_RE = re.compile(
 _LINKEDIN_RE = re.compile(
     r"(?:https?://)?(?:www\.)?linkedin\.com/in/([a-zA-Z0-9_\-%]{1,100})(?:[/?#]|$)",
     re.IGNORECASE,
+)
+_RESERVED_GITHUB = frozenset(
+    [
+        "features",
+        "about",
+        "login",
+        "join",
+        "signup",
+        "settings",
+        "orgs",
+        "organizations",
+        "topics",
+        "explore",
+        "marketplace",
+        "pricing",
+        "enterprise",
+        "security",
+        "site",
+        "sponsors",
+        "search",
+        "issues",
+        "pulls",
+        "notifications",
+        "dashboard",
+        "new",
+        "codespaces",
+        "actions",
+        "collections",
+        "trending",
+        "events",
+        "contact",
+        "support",
+        "apps",
+        "teams",
+        "team",
+        "users",
+        "repositories",
+        "discussions",
+        "account",
+        "sessions",
+        "logout",
+        "education",
+        "solutions",
+        "resources",
+        "customer-stories",
+    ]
 )
 _BLOCKED_PORTFOLIO_HOSTS = frozenset(
     {"github.com", "linkedin.com", "google.com", "gmail.com", "outlook.com", "yahoo.com"}
@@ -60,13 +105,13 @@ _SKILLS_LINE_RE = re.compile(
     r"^\s*(?:core\s+|technical\s+|programming\s+|relevant\s+|other\s+)?"
     r"(?:skills|languages|technologies|tools(?:\s*&\s*databases)?|frameworks|"
     r"stack|tech\s+stack|core\s+cs|domains|databases|coursework(?:\s+topics)?|"
-    r"relevant\s+coursework)\s*:\s*(.+)$",
+    r"relevant\s+coursework|courses|developer\s+tools|key\s+subjects|core\s+cs\s+concepts|ai\s*&\s*algorithms)\s*(?::\s*(.*))?$",
     re.IGNORECASE,
 )
 _INSTITUTION_HINT_RE = re.compile(
     r"\b(?:university|institute\s+of\s+science\s+and\s+technology|institute\s+of\s+technology|"
     r"institute\s+of\s+engineering|institute\s+of\s+management|institute|college|school|"
-    r"academy|polytechnic|iit|nit|iiit|bits|vit|srm|nsit|dtu|mit|stanford)\b",
+    r"vidyalaya|convent|vidyapeeth|academy|polytechnic|iit|nit|iiit|bits|vit|srm|nsit|dtu|mit|stanford)\b",
     re.IGNORECASE,
 )
 _DEGREE_PATTERNS: tuple[tuple[str, str, str], ...] = (
@@ -121,7 +166,9 @@ _PERCENT_RE = re.compile(
     re.IGNORECASE,
 )
 _DATE_RANGE_RE = re.compile(
-    r"\b((?:19|20)\d{2})\s*(?:[-\u2013\u2014]|to)\s*((?:19|20)\d{2}|present|current|ongoing|expected)\b",
+    r"\b((?:19|20)\d{2})\s*(?:[-\u2013\u2014]|to)\s*"
+    r"(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
+    r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?,?\s+)?((?:19|20)\d{2}|present|current|ongoing|expected)\b",
     re.IGNORECASE,
 )
 _GRAD_YEAR_RE = re.compile(
@@ -178,13 +225,15 @@ def validate_safe_link_url(raw: str | None) -> str | None:
         return None
     try:
         parsed = urlsplit(cleaned)
+        _ = parsed.port
     except ValueError:
         return None
     if (
         parsed.scheme.lower() not in {"http", "https"}
         or not parsed.hostname
-        or parsed.username
-        or parsed.password
+        or "@" in parsed.netloc
+        or "\\" in cleaned
+        or any(c.isspace() or ord(c) < 32 for c in cleaned)
     ):
         return None
     return cleaned
@@ -260,24 +309,32 @@ def _extract_links(
         if safe:
             candidates.append((safe, "text"))
 
-    # Also allow bare github.com/handle or linkedin.com/in/handle in text
-    for m in _GITHUB_RE.finditer(text):
-        candidates.append((f"https://github.com/{m.group(1)}", "text"))
-    for m in _LINKEDIN_RE.finditer(text):
-        candidates.append((f"https://linkedin.com/in/{m.group(1)}", "text"))
+    for match in re.finditer(
+        r"""(?:^|[\s(<])((?:www\.)?(?:github|linkedin)\.com/[^\s<>"']+)""", text, re.I
+    ):
+        safe = validate_safe_link_url("https://" + match[1])
+        if safe:
+            candidates.append((safe, "text"))
 
     for url, origin in candidates:
-        gm = _GITHUB_RE.search(url)
-        if gm and not github_url:
-            github_url = f"https://github.com/{gm.group(1)}"
-            sources["github_url"] = origin
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower().removeprefix("www.")
+        if parsed.netloc.lower().removeprefix("www.") != host:
             continue
-        lm = _LINKEDIN_RE.search(url)
-        if lm and not linkedin_url:
-            linkedin_url = f"https://linkedin.com/in/{lm.group(1)}"
-            sources["linkedin_url"] = origin
+        if host == "github.com":
+            gm = re.fullmatch(r"/([a-zA-Z0-9](?:-?[a-zA-Z0-9])*)/?", parsed.path)
+            if gm and len(gm[1]) <= 39 and gm[1].lower() not in _RESERVED_GITHUB and not github_url:
+                github_url = f"https://github.com/{gm[1]}"
+                sources["github_url"] = origin
             continue
-        host = (urlsplit(url).hostname or "").lower().removeprefix("www.")
+        if host == "linkedin.com":
+            lm = re.fullmatch(r"/in/([a-zA-Z0-9_-]{1,100})/?", parsed.path)
+            if lm and not linkedin_url:
+                linkedin_url = f"https://linkedin.com/in/{lm[1]}"
+                sources["linkedin_url"] = origin
+            continue
+        if re.search(r"(?:github|linkedin)\.com", url, re.I):
+            continue
         if (
             host
             and not portfolio_url
@@ -387,7 +444,17 @@ def separate_contact_and_content_lines(text: str) -> tuple[list[str], str]:
 
 def _clean_institution_name(raw_line: str) -> str:
     # Split off trailing pipe-separated metadata (dates/scores/location)
-    part = re.split(r"\s+\|\s+", raw_line.strip())[0]
+    part = next(
+        piece.strip() for piece in raw_line.split("|") if _INSTITUTION_HINT_RE.search(piece)
+    )
+    # Require a recognizable geographic suffix. Keep ambiguous campuses intact.
+    part = re.sub(
+        r"(?:,\s*|\s+[-\u2013\u2014]\s+)(?:Chennai,\s*Tamil Nadu|Bengaluru,\s*India|"
+        r"Hyderabad|Mumbai|Delhi|Pune|Chennai|Bengaluru|Kolkata|India)$",
+        "",
+        part,
+        flags=re.I,
+    )
     part = re.sub(r"\s*(?:[-\u2013\u2014,]?\s*(?:19|20)\d{2}.*)$", "", part).strip(
         " ,;|-\u2013\u2014"
     )
@@ -468,7 +535,12 @@ def _parse_education_entry(block_lines: list[str], current_year: int) -> dict[st
         else:
             years = [int(y) for y in _SINGLE_YEAR_RE.findall(text)]
             if len(years) == 1:
-                end_year = years[0]
+                if re.search(r"\b(?:enrolled|since|started|admitted|joined)\b", text, re.I):
+                    start_year = years[0]
+                elif _STATUS_COMPLETED_RE.search(text) or (
+                    level == "High School" and score_value is not None
+                ):
+                    end_year = years[0]
 
     if _STATUS_PURSUING_RE.search(text) or (end_year is not None and end_year > current_year):
         status = "pursuing"
@@ -501,7 +573,7 @@ def extract_education_entries(text: str) -> list[dict[str, Any]]:
         if _EDUCATION_HEADER_RE.match(line):
             in_edu = True
             continue
-        if in_edu and _SECTION_HEADER_RE.match(line):
+        if in_edu and (_SECTION_HEADER_RE.match(line) or _SKILLS_LINE_RE.match(line)):
             break
         if in_edu:
             edu_lines.append(line)
@@ -510,12 +582,28 @@ def extract_education_entries(text: str) -> list[dict[str, Any]]:
     # never turning arbitrary work-history lines into graduation dates).
     if not edu_lines:
         fallback_entries: list[dict[str, Any]] = []
+        used_institutions: set[int] = set()
         for idx, line in enumerate(lines):
             deg, _lvl = _extract_degree_info(line)
             if deg:
                 bundle = [line]
-                if idx > 0 and _INSTITUTION_HINT_RE.search(lines[idx - 1]):
-                    bundle.insert(0, lines[idx - 1])
+                for following in lines[idx + 1 :]:
+                    if not re.match(
+                        r"^(?:c?gpa|graduat(?:ion|ed)|expected graduation)\b", following, re.I
+                    ):
+                        break
+                    bundle.append(following)
+                for adjacent in (idx - 1, idx + len(bundle)):
+                    if not 0 <= adjacent < len(lines) or adjacent in used_institutions:
+                        continue
+                    candidate = lines[adjacent]
+                    if (
+                        _INSTITUTION_HINT_RE.search(candidate)
+                        and not _extract_degree_info(candidate)[0]
+                    ):
+                        bundle.append(candidate)
+                        used_institutions.add(adjacent)
+                        break
                 parsed = _parse_education_entry(bundle, current_year)
                 if parsed:
                     fallback_entries.append(parsed)
@@ -532,7 +620,7 @@ def extract_education_entries(text: str) -> list[dict[str, Any]]:
         has_deg = any(_extract_degree_info(x)[0] for x in buf)
         line_is_inst = bool(_INSTITUTION_HINT_RE.search(line))
         line_has_deg = bool(_extract_degree_info(line)[0])
-        if line_is_inst and (has_inst or has_deg):
+        if line_is_inst and has_inst:
             return True
         return bool(line_has_deg and has_deg)
 
@@ -588,29 +676,12 @@ def extract_profile_fields(
             ),
         )
 
-    # Explicit graduation year keyword anywhere in doc takes precedence if unambiguous
-    explicit_grad_match = _GRAD_YEAR_RE.search(text)
-    grad_year: int | None = None
-    if explicit_grad_match:
-        grad_year = int(explicit_grad_match.group(1))
-    elif (
-        primary_entry
-        and primary_entry.get("end_year")
-        and primary_entry.get("status") != "pursuing"
-    ):
-        grad_year = int(primary_entry["end_year"])
-    elif (
-        primary_entry
-        and primary_entry.get("end_year")
-        and primary_entry.get("start_year")
-        and primary_entry.get("institution")
-    ):
-        # Explicit bounded span inside education entry (e.g., 2023 - 2027 (Pursuing))
-        grad_year = int(primary_entry["end_year"])
-
-    # If no education entry carried CGPA with scale, check explicit document CGPA with scale
-    current_cgpa = primary_entry.get("normalized_cgpa_10") if primary_entry else None
-    if current_cgpa is None and (primary_entry is None or primary_entry.get("score_scale") is None):
+    grad_year = primary_entry["end_year"] if primary_entry else None
+    current_cgpa = primary_entry["normalized_cgpa_10"] if primary_entry else None
+    if primary_entry is None:
+        explicit_grad_match = _GRAD_YEAR_RE.search(text)
+        if explicit_grad_match:
+            grad_year = int(explicit_grad_match.group(1))
         cgpa_match = _CGPA_WITH_SCALE_RE.search(text)
         if cgpa_match:
             val, scale = float(cgpa_match.group(1)), float(cgpa_match.group(2))
@@ -651,12 +722,19 @@ def extract_unmatched_skill_suggestions(
 
     suggestions: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
+    in_section = False
+    for line in allowed_skill_lines(text):
         line_match = _SKILLS_LINE_RE.match(line)
-        if not line_match:
+        if line_match:
+            payload = line_match.group(1) or ""
+            in_section = not payload
+        elif not line or _SECTION_HEADER_RE.match(line) or ":" in line:
+            in_section = False
             continue
-        payload = line_match.group(1)
+        elif in_section and not line.endswith("."):
+            payload = line.lstrip("-•* ")
+        else:
+            continue
         for token in re.split(r"[,;|•·]", payload):
             clean = token.strip().strip(".").strip()
             if not clean or len(clean) < 2 or len(clean) > 48:
@@ -669,7 +747,7 @@ def extract_unmatched_skill_suggestions(
             if re.match(r"^\d+(?:\.\d+)?%?$", clean):
                 continue
             canon_cf = registry.canonical_name(clean).casefold()
-            if low in matched_cf or canon_cf in matched_cf:
+            if registry.is_catalog_skill(clean) or low in matched_cf or canon_cf in matched_cf:
                 continue
             seen.add(low)
             suggestions.append(

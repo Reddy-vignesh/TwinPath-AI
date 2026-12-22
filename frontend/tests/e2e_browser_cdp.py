@@ -83,7 +83,8 @@ def make_synthetic_pdf(path: Path) -> None:
         "GitHub: https://github.com/candidate-beta",
         "LinkedIn: https://linkedin.com/in/candidate-beta",
         "Education: B.Tech Computer Science CGPA: 8.9/10",
-        "Core Skills: Python, SQL, PyTorch, AWS, Kubernetes",
+        "Core Skills: Python, SQL, PyTorch, AWS, Kubernetes, Docker, Java, Redis, React, WidgetX",
+        "Certifications: CFA, PMP",
     ]
     escaped = [line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") for line in lines]
     content_cmds = ["BT", "/F1 11 Tf", "50 750 Td", "15 TL"]
@@ -95,11 +96,12 @@ def make_synthetic_pdf(path: Path) -> None:
     objs = [
         b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
         b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Annots [6 0 R] /Contents 5 0 R >>\nendobj\n",
         b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
         f"5 0 obj\n<< /Length {len(stream_bytes)} >>\nstream\n".encode("latin-1")
         + stream_bytes
         + b"\nendstream\nendobj\n",
+        b"6 0 obj\n<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << /S /URI /URI (https://github.com/candidate-beta) >> >>\nendobj\n",
     ]
     body = bytearray(b"%PDF-1.4\n")
     offsets: list[int] = []
@@ -266,6 +268,10 @@ class CDPClient:
 
 
 async def click_sidebar(cdp: CDPClient, label: str, expected_path: str) -> None:
+    await cdp.wait_for(
+        f"[...document.querySelectorAll('nav button, a')].some(el => el.title === {json.dumps(label)} || el.innerText.includes({json.dumps(label)}))",
+        desc=f"sidebar ready for {label}",
+    )
     await cdp.eval(
         f"""(() => {{
             const btns = [...document.querySelectorAll('nav button, a')];
@@ -635,6 +641,12 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                 # 9. PDF resume upload & review-gated skill save (SQL)
                 doc_root = (await cdp.call("DOM.getDocument", {"depth": -1}))["root"]["nodeId"]
                 file_inp = (await cdp.call("DOM.querySelector", {"nodeId": doc_root, "selector": "input[type='file']"}))["nodeId"]
+                def identity_snapshot():
+                    with sqlite3.connect(db_path) as connection:
+                        return (connection.execute("SELECT first_name,last_name FROM users").fetchall(),
+                                connection.execute("SELECT github_url,linkedin_url FROM student_profiles").fetchall())
+
+                original_identity = identity_snapshot()
                 before_res = len(cdp.api_events)
                 await cdp.call("DOM.setFileInputFiles", {"nodeId": file_inp, "files": [str(pdf_path)]})
                 await cdp.wait_for("document.body.innerText.includes('Review resume skill mentions')", timeout=15.0, desc="Resume review panel")
@@ -666,6 +678,56 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                     bool(upload_evs) and upload_evs[-1]["status"] == 200 and bool(sql_post_evs) and sql_post_evs[-1]["status"] == 201,
                     f"POST /profiles/upload-resume -> {upload_evs[-1]['status']}; save SQL -> HTTP {sql_post_evs[-1]['status']}",
                 )
+
+                async def button(label):
+                    selector = f"[...document.querySelectorAll('button')].find(b => b.innerText.trim() === {json.dumps(label)} && !b.disabled)"
+                    await cdp.wait_for(selector, desc=label)
+                    await cdp.eval(selector + ".click()")
+
+                def persisted():
+                    with sqlite3.connect(db_path) as connection:
+                        return dict(connection.execute(
+                            "SELECT s.name, us.proficiency_level FROM user_skills us JOIN skills s ON s.id=us.skill_id"
+                        ))
+
+                preview = await cdp.eval("document.body.innerText")
+                for marker in ("Profile Completeness", "embedded PDF link", "Extracted education history",
+                               "Detected in:", "WidgetX", "Detected qualifications"):
+                    record("Resume preview " + marker, marker in preview, marker)
+                blank = await cdp.eval("""[...document.querySelectorAll('input[type=url]')].filter(el=>/github|linkedin/.test(el.placeholder) && !el.value && !el.required).length""")
+                record("Optional blank social links", blank == 2, "Both empty and optional")
+                for value in ("Candidate", "https://github.com/candidate-beta"):
+                    await cdp.eval(f"""[...document.querySelectorAll('div')].find(d=>d.innerText?.trim()==={json.dumps(value)} && d.children.length===0).parentElement.parentElement.querySelector('button').click()""")
+                    await cdp.wait_for(f"[...document.querySelectorAll('input')].some(el=>el.value==={json.dumps(value)})", desc="Explicit field application")
+                record("Identity and profile review", not any(e["method"] in ("PATCH","PUT") for e in cdp.api_events[before_res:]), "Draft only")
+                baseline = persisted()
+                for name in ("Redis", "Java"):
+                    await cdp.eval(f"""document.querySelector('[aria-label="Select {name}"]').click()""")
+                await cdp.eval("""(() => {
+                    const level = document.querySelector('[aria-label="Apply proficiency to selected skills"]');
+                    level.value = '6';
+                    level.dispatchEvent(new Event('change', {bubbles:true}));
+                })()""")
+                await button("Apply level (2)")
+                await button("Add Selected (2)")
+                await cdp.wait_for("""document.querySelector('[aria-label="Update proficiency for Java"]')""", desc="Batch persisted")
+                expected = {**baseline, "Redis": 6, "Java": 6}
+                posts = [e for e in cdp.api_events[before_res:] if e["url"].endswith("/skills") and e["method"]=="POST"]
+                record("Bulk add and preservation", persisted()==expected and len(posts)==3 and all(e["status"]==201 for e in posts), "SQL and two bulk skills")
+                for name in ("PyTorch", "Kubernetes"):
+                    await cdp.eval(f"""document.querySelector('[aria-label="Select {name}"]').click()""")
+                await button("Dismiss Selected (2)")
+                await cdp.wait_for("""!document.querySelector('[aria-label="Select PyTorch"]')""", desc="Dismissed")
+                record("Dismissal", persisted()==expected, "No skill writes")
+                before_second = len(cdp.api_events)
+                second = tmpdir / "second.pdf"
+                second.write_bytes(pdf_path.read_bytes().replace(b"WidgetX", b"WidgetY"))
+                await cdp.call("DOM.setFileInputFiles", {"nodeId": file_inp, "files": [str(second)]})
+                await cdp.wait_for("document.body.innerText.includes('WidgetY')", desc="Second review")
+                second_uploads = [e for e in cdp.api_events[before_second:] if "/profiles/upload-resume" in e["url"]]
+                record("Second upload", len(second_uploads) == 1 and second_uploads[0]["status"] == 200
+                       and persisted() == expected and original_identity == identity_snapshot(),
+                       "HTTP 200, identity, social links and skill levels preserved")
 
                 # 10. Recommendations & INR LPA + H.10 provenance
                 await click_sidebar(cdp, "Recommendations", "/recommendations")
@@ -784,6 +846,8 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                     })()"""
                 )
                 await cdp.wait_for("location.pathname === '/dashboard'", timeout=15.0, desc="Guest 2 dashboard")
+                cdp.intercept_catalog_fail = True
+                await cdp.call("Fetch.enable", {"patterns": [{"urlPattern": "*skills/catalog*"}]})
                 await click_sidebar(cdp, "Twin Profile", "/profile")
                 await cdp.wait_for("document.body.innerText.includes('0 Self-reported')", timeout=15.0, desc="Zero leaked skills")
                 record(
@@ -793,9 +857,6 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                 )
 
                 # 14. Catalog API Failure State UI via CDP Fetch interception
-                cdp.intercept_catalog_fail = True
-                await cdp.call("Fetch.enable", {"patterns": [{"urlPattern": "*skills/catalog*"}]})
-                await cdp.goto(f"http://127.0.0.1:{fe_port}/profile")
                 await cdp.wait_for(
                     "document.querySelector('[role=\"alert\"]')?.innerText.includes('Simulated catalog outage') "
                     "|| document.body.innerText.includes('Unable to load skill catalog')",
@@ -829,7 +890,7 @@ def format_markdown_report(results: dict[str, Any]) -> str:
     passed = sum(1 for c in results["checks"] if c["passed"])
     total = len(results["checks"])
     lines = [
-        "# TwinPath AI — Stage 4B.3 Isolated Browser E2E Verification Report",
+        "# TwinPath AI — Stage 4C.2 Isolated Browser E2E Verification Report",
         "",
         f"> **Execution Mode:** Real Headless Browser CDP (`{results.get('chrome_bin', 'chrome')}`) against isolated Vite dev server + ephemeral migrated SQLite FastAPI backend",
         f"> **Result:** **`{passed} / {total}` checks PASSED** · Page JS exceptions: `{len(results['page_errors'])}` · Observed API HTTP events: `{len(results['api_events'])}`",
@@ -840,9 +901,9 @@ def format_markdown_report(results: dict[str, Any]) -> str:
         "| # | Scenario | Status | HTTP / DB / DOM Evidence |",
         "|---|---|---|---|",
     ]
-    for c in results["checks"]:
+    for number, c in enumerate(results["checks"], 1):
         st = "PASSED" if c["passed"] else "FAILED"
-        lines.append(f"| {c['name'].split('.')[0]} | {c['name'].split('. ', 1)[1]} | **{st}** | {c['evidence']} |")
+        lines.append(f"| {number} | {c['name'].split('. ', 1)[-1]} | **{st}** | {c['evidence']} |")
 
     lines.extend([
         "",

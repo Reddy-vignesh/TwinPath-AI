@@ -146,7 +146,7 @@ class FileBackedTaxonomyBackend:
         )
 
 
-_CLAUSE_SPLIT_RE = re.compile(r"(?:\n+|(?<=[^0-9])\.(?=\s|$)|;)")
+_CLAUSE_SPLIT_RE = re.compile(r"(?:\n+|(?<=[^0-9])\.(?=\s|$)(?!\s+[Ii][Nn]\b)|;)")
 _EXCLUDED_CLAUSE_RE = re.compile(
     r"(?:"
     r"\bno\s+(?:prior\s+)?(?:hands[- ]on\s+)?experience\s+(?:with|in)\b"
@@ -163,6 +163,40 @@ _EXCLUDED_CLAUSE_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
+
+
+def allowed_skill_lines(text: str) -> list[str]:
+    """Keep exclusion scope across wrapped lists until a new label or sentence."""
+    result = []
+    excluded = False
+    for line in text.splitlines():
+        line = line.strip()
+        if (
+            not line
+            or ":" in line
+            or re.match(
+                r"^(?:skills|technical skills|projects|education|experience|"
+                r"built|used|developed|implemented)\b",
+                line,
+                re.I,
+            )
+        ):
+            excluded = False
+        for clause in re.split(
+            r"(?<=[a-z])\.\s+(?!in\b)|;(?=\s*(?:not |no |planning |used |built ))", line, flags=re.I
+        ):
+            if _EXCLUDED_CLAUSE_RE.search(clause):
+                excluded = clause.rstrip().endswith((":", ",", "with", "learn"))
+                continue
+            if not excluded:
+                result.append(clause.strip())
+    return result
+
+
+_ACADEMIC_TITLE = re.compile(
+    r"\b(?:[bm]\.?(?:tech|e|sc|ba|ca)|ph\.?d|master|bachelor|doctor)\b", re.I
+)
+
 
 _CONTEXT_KEYWORDS: dict[str, tuple[str, ...]] = {
     "data": (
@@ -698,6 +732,9 @@ class TaxonomyRegistry:
             if not c.components
         ]
 
+    def is_catalog_skill(self, name: str) -> bool:
+        return self.canonical_name(name).casefold() in self._concepts_by_cf
+
     def canonical_name(self, name: str | None) -> str:
         raw = (name or "").strip()
         if not raw:
@@ -806,7 +843,12 @@ class TaxonomyRegistry:
         text: str,
         db_skills_by_name: dict[str, Any],
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(text) if c.strip()]
+        clauses = [
+            c.strip()
+            for line in allowed_skill_lines(text)
+            for c in _CLAUSE_SPLIT_RE.split(line)
+            if c.strip()
+        ]
         allowed_clauses = [c for c in clauses if not _EXCLUDED_CLAUSE_RE.search(c)]
         doc_cf = "\n".join(allowed_clauses).casefold()
 
@@ -852,6 +894,12 @@ class TaxonomyRegistry:
                     continue
                 for m in pattern.finditer(clause):
                     s_idx, e_idx = m.span()
+                    if canon_cf in {"communication", "research", "project management"}:
+                        prefix = clause[:s_idx].rsplit("|", 1)[-1]
+                        if _ACADEMIC_TITLE.search(prefix) and not re.search(
+                            r"skills?\s*:", prefix, re.I
+                        ):
+                            continue
                     if any(not (e_idx <= os or s_idx >= oe) for os, oe in occupied):
                         continue
                     if _clause_passes_gate(surface, rule, m.group(0), clause, e_idx, s_idx, doc_cf):

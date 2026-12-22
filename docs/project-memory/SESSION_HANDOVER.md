@@ -1,3 +1,16 @@
+# Stage 4C.2 local candidate
+
+Branch impl/stage4c-resume-hardening extends 9a50cc448ef9aec90a2f7b3c7ab2da9aef3ae811 (rollback point).
+Use git log -1 and the external Stage 4C final review manifest for the exact candidate SHA.
+Recovered the accepted investigation and reproduced its JSON byte for byte. Corrected
+academic entry grouping, dates and summaries, URL validation, review sections, negation
+and title filtering. Expanded the isolated browser runner. Grafana and Cryptography
+remain canonical. No catalog edits or schema migration. The first verification cycle
+passed 131 backend tests, 8 frontend tests, 26 browser checks and isolated PG17 rollback.
+Additional headerless pairing coverage exposed institution reuse, corrected in this candidate.
+Final results belong in the external review package. Await independent review and owner
+authorization before any release. Production state below is historical.
+
 # Session Handover — Decision Twin AI (TwinPath AI)
 
 > **Checkpoint Timestamp:** 2026-12-21 23:32 IST (`+05:30`)
