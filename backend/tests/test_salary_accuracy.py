@@ -65,3 +65,24 @@ async def test_default_and_explicit_salary_use_same_active_catalog(db_session, m
     with pytest.raises(NotFoundException):
         await service.predict_salary(uuid.uuid4(), [str(career.id)])
     assert (await service.predict_salary(uuid.uuid4()))["predictions"] == []
+
+
+def test_empty_twin_is_neutral_across_catalog():
+    from app.ml.seed_data import CAREER_SEED_DATA
+    from app.ml.skill_gap import SkillGapAnalyzer
+
+    analyzer = SkillGapAnalyzer()
+    predictor = SalaryPredictor()
+    for career in CAREER_SEED_DATA:
+        gap = analyzer.analyze([], career)
+        empty = predictor.predict({"skills": [], "certifications": []}, career, gap)
+        assert empty == predictor.predict({}, career), career["title"]
+
+
+def test_partial_skill_evidence_is_retained():
+    from app.ml.skill_gap import SkillGapAnalyzer
+
+    skills = [{"name": "Python", "proficiency_level": 2}]
+    gap = SkillGapAnalyzer().analyze(skills, CAREER)
+    result = SalaryPredictor().predict({"skills": skills, "certifications": []}, CAREER, gap)
+    assert result["factors"] == {"skill_match": gap["match_score"]}

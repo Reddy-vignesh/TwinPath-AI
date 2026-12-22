@@ -1,16 +1,8 @@
 """
 Decision Twin AI — Salary Predictor.
 
-Estimates expected salary for a student-career pairing based on:
-- Student's skill match and proficiency levels
-- Academic credentials (degree, GPA)
-- Experience years
-- Certifications held
-- Career market data (median, range)
-- Location and work style factors
-
-Uses a transparent, rules-based model (not a black-box ML model)
-so predictions are fully explainable.
+Produces illustrative annual bands from legacy USD catalog values and available
+profile evidence. The rules have no regional adjustment or market calibration.
 """
 
 from __future__ import annotations
@@ -112,7 +104,15 @@ class SalaryPredictor:
         factors = {}
         if skill_gap and (career.get("required_skills") or career.get("preferred_skills")):
             value = self._number(skill_gap.get("match_score"))
-            if value is not None:
+            # Gap analysis includes missing requirements with level zero. Only
+            # confirmed levels constitute profile evidence for this career.
+            entries = [*skill_gap.get("strengths", []), *skill_gap.get("gaps", [])]
+            has_evidence = (
+                any(entry.get("current_level", 0) > 0 for entry in entries)
+                if entries
+                else bool(profile_data.get("skills")) and "gaps" not in skill_gap
+            )
+            if value is not None and has_evidence:
                 factors["skill_match"] = min(value, 1.0)
         degree = self._degree_score(str(profile.get("highest_degree") or "").lower())
         required_degree = self._degree_score(str(career.get("required_education") or "").lower())
@@ -154,12 +154,14 @@ class SalaryPredictor:
         required_certs = {
             str(c).strip().casefold() for c in career.get("required_certifications") or []
         }
-        if required_certs and "certifications" in profile_data:
+        if required_certs and profile_data.get("certifications"):
             held = {
                 str(c.get("name", "")).strip().casefold()
                 for c in profile_data.get("certifications", [])
             }
-            factors["certifications"] = len(held & required_certs) / len(required_certs)
+            held.discard("")
+            if held:
+                factors["certifications"] = len(held & required_certs) / len(required_certs)
         gpa = self._number(profile.get("current_cgpa"))
         if gpa is not None and gpa <= 10:
             factors["gpa"] = gpa / 10.0
