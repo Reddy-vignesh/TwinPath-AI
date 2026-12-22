@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 import structlog
 from pypdf import PdfReader
 
-from app.ml.taxonomy_registry import TaxonomyRegistry, allowed_skill_lines
+from app.ml.taxonomy_registry import SKILLS_LINE_RE, TaxonomyRegistry, allowed_skill_lines
 
 logger = structlog.get_logger(__name__)
 
@@ -101,13 +101,6 @@ _EDUCATION_HEADER_RE = re.compile(
     r"^\s*(?:education|academic(?:\s+background|\s+qualifications|\s+history)?)\s*:?\s*$",
     re.IGNORECASE,
 )
-_SKILLS_LINE_RE = re.compile(
-    r"^\s*(?:core\s+|technical\s+|programming\s+|relevant\s+|other\s+)?"
-    r"(?:skills|languages|technologies|tools(?:\s*&\s*databases)?|frameworks|"
-    r"stack|tech\s+stack|core\s+cs|domains|databases|coursework(?:\s+topics)?|"
-    r"relevant\s+coursework|courses|developer\s+tools|key\s+subjects|core\s+cs\s+concepts|ai\s*&\s*algorithms)\s*(?::\s*(.*))?$",
-    re.IGNORECASE,
-)
 _INSTITUTION_HINT_RE = re.compile(
     r"\b(?:university|institute\s+of\s+science\s+and\s+technology|institute\s+of\s+technology|"
     r"institute\s+of\s+engineering|institute\s+of\s+management|institute|college|school|"
@@ -117,12 +110,12 @@ _INSTITUTION_HINT_RE = re.compile(
 _DEGREE_PATTERNS: tuple[tuple[str, str, str], ...] = (
     (r"\b(ph\.?d|doctor of philosophy)\b", "Ph.D", "PhD"),
     (r"\b(m\.?tech(?:nology)?|master of technology)\b", "M.Tech", "Postgraduate"),
-    (r"\b(m\.?e\.?|master of engineering)\b", "M.E.", "Postgraduate"),
+    (r"\b(m\.e\.?|(?-i:ME)|master of engineering)\b", "M.E.", "Postgraduate"),
     (r"\b(m\.?sc|master of science)\b", "M.Sc", "Postgraduate"),
     (r"\b(mca|master of computer applications)\b", "MCA", "Postgraduate"),
     (r"\b(mba|master of business administration)\b", "MBA", "Postgraduate"),
     (r"\b(b\.?tech(?:nology)?|bachelor of technology)\b", "B.Tech", "Undergraduate"),
-    (r"\b(b\.?e\.?|bachelor of engineering)\b", "B.E.", "Undergraduate"),
+    (r"\b(b\.e\.?|(?-i:BE)|bachelor of engineering)\b", "B.E.", "Undergraduate"),
     (r"\b(b\.?sc|bachelor of science)\b", "B.Sc", "Undergraduate"),
     (r"\b(bca|bachelor of computer applications)\b", "BCA", "Undergraduate"),
     (r"\b(bba|bachelor of business administration)\b", "BBA", "Undergraduate"),
@@ -220,7 +213,7 @@ def validate_safe_link_url(raw: str | None) -> str | None:
     """Validate an absolute http/https URL without credentials. Never fetches the URL."""
     if not raw or not isinstance(raw, str):
         return None
-    cleaned = raw.strip().rstrip(".,;)>]")
+    cleaned = raw.strip()
     if not cleaned or len(cleaned) > MAX_URI_LEN:
         return None
     try:
@@ -305,14 +298,14 @@ def _extract_links(
         if safe:
             candidates.append((safe, "pdf_annotation"))
     for raw in _URL_RE.findall(text):
-        safe = validate_safe_link_url(raw)
+        safe = validate_safe_link_url(raw.rstrip(".,;)>]"))
         if safe:
             candidates.append((safe, "text"))
 
     for match in re.finditer(
         r"""(?:^|[\s(<])((?:www\.)?(?:github|linkedin)\.com/[^\s<>"']+)""", text, re.I
     ):
-        safe = validate_safe_link_url("https://" + match[1])
+        safe = validate_safe_link_url("https://" + match[1].rstrip(".,;)>]"))
         if safe:
             candidates.append((safe, "text"))
 
@@ -389,7 +382,7 @@ def separate_contact_and_content_lines(text: str) -> tuple[list[str], str]:
     in_header = True
 
     for idx, line in enumerate(lines):
-        if _SECTION_HEADER_RE.match(line) or _SKILLS_LINE_RE.match(line):
+        if _SECTION_HEADER_RE.match(line) or SKILLS_LINE_RE.match(line):
             in_header = False
             content_lines.append(line)
             continue
@@ -526,6 +519,8 @@ def _parse_education_entry(block_lines: list[str], current_year: int) -> dict[st
         end_tok = dr.group(2)
         if end_tok.isdigit():
             end_year = int(end_tok)
+            if end_year < start_year:
+                start_year = end_year = None
         else:
             status = "pursuing"
     else:
@@ -573,7 +568,7 @@ def extract_education_entries(text: str) -> list[dict[str, Any]]:
         if _EDUCATION_HEADER_RE.match(line):
             in_edu = True
             continue
-        if in_edu and (_SECTION_HEADER_RE.match(line) or _SKILLS_LINE_RE.match(line)):
+        if in_edu and (_SECTION_HEADER_RE.match(line) or SKILLS_LINE_RE.match(line)):
             break
         if in_edu:
             edu_lines.append(line)
@@ -724,10 +719,10 @@ def extract_unmatched_skill_suggestions(
     seen: set[str] = set()
     in_section = False
     for line in allowed_skill_lines(text):
-        line_match = _SKILLS_LINE_RE.match(line)
+        line_match = SKILLS_LINE_RE.match(line)
         if line_match:
             payload = line_match.group(1) or ""
-            in_section = not payload
+            in_section = not payload or payload.endswith((",", ";", "|"))
         elif not line or _SECTION_HEADER_RE.match(line) or ":" in line:
             in_section = False
             continue

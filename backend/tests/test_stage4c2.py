@@ -99,3 +99,47 @@ def test_social_hosts():
     )
     assert fields["github_url"] == "https://github.com/real-dev"
     assert fields["linkedin_url"] == "https://linkedin.com/in/real-dev"
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("Technical Skills: WidgetX,\nWidgetY\nProjects\nOtherX", ["WidgetX", "WidgetY"]),
+        ("Skills: WidgetX, planning to learn RustZ, WebGPU", ["WidgetX"]),
+        (
+            "Technical Skills\nPlanning to learn:\nRustZ, WebGPU\nCore CS Concepts\nWidgetY",
+            ["WidgetY"],
+        ),
+        ("Technical Skills\nNo prior experience with:\nRustZ, WebGPU\nProjects", []),
+    ],
+)
+def test_wrapped_skill_context(text, expected):
+    results = extract_unmatched_skill_suggestions(text, [], [], get_taxonomy_registry())
+    assert [item["name"] for item in results] == expected
+
+
+@pytest.mark.parametrize("dates", ["2027 - 2022", "Enrolled 2024 - 2020"])
+def test_reversed_range_is_not_a_graduation(dates):
+    fields, entries, _ = extract_profile_fields("Education\nB.Tech " + dates, [])
+    assert fields["graduation_year"] is None
+    assert entries[0]["status"] == "unknown"
+
+
+def test_annotation_is_not_repaired_into_profile():
+    fields, _, _ = extract_profile_fields(
+        "", ["https://github.com/invalid.", "https://github.com/valid"]
+    )
+    assert fields["github_url"] == "https://github.com/valid"
+
+
+@pytest.mark.parametrize(
+    "line,degree",
+    [
+        ("Contact me for details", None),
+        ("Seeking to be a developer", None),
+        ("B.E. in Computer Science", "B.E."),
+        ("ME in Electrical Engineering", "M.E."),
+    ],
+)
+def test_short_degree_abbreviations(line, degree):
+    assert extract_profile_fields(line, [])[0]["highest_degree"] == degree

@@ -647,6 +647,11 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                                 connection.execute("SELECT github_url,linkedin_url FROM student_profiles").fetchall())
 
                 original_identity = identity_snapshot()
+                with sqlite3.connect(db_path) as db:
+                    saved = db.execute("SELECT education_level, highest_degree FROM student_profiles").fetchone()
+                shown = await cdp.eval("""['Education level', 'Degree program'].map(label =>
+                    document.querySelector('select[aria-label="' + label + '"]').value)""")
+                record("Education reflects stored data", shown == [v or "" for v in saved], f"Database {saved}, shown {shown}")
                 before_res = len(cdp.api_events)
                 await cdp.call("DOM.setFileInputFiles", {"nodeId": file_inp, "files": [str(pdf_path)]})
                 await cdp.wait_for("document.body.innerText.includes('Review resume skill mentions')", timeout=15.0, desc="Resume review panel")
@@ -709,6 +714,14 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                     level.dispatchEvent(new Event('change', {bubbles:true}));
                 })()""")
                 await button("Apply level (2)")
+                invalid = tmpdir / "invalid.pdf"
+                invalid.write_bytes(b"invalid")
+                await cdp.call("DOM.setFileInputFiles", {"nodeId": file_inp, "files": [str(invalid)]})
+                await cdp.wait_for("!document.querySelector('input[type=file]').disabled", desc="Replacement finished")
+                retained = await cdp.eval("""document.querySelector('[aria-label="Proficiency for Redis"]')?.value === '6'""")
+                record("Failed replacement preserves choices", retained, "Redis proficiency retained")
+                if not retained:
+                    raise AssertionError(f"Review lost after failed replacement. Stored education {saved}, displayed {shown}")
                 await button("Add Selected (2)")
                 await cdp.wait_for("""document.querySelector('[aria-label="Update proficiency for Java"]')""", desc="Batch persisted")
                 expected = {**baseline, "Redis": 6, "Java": 6}

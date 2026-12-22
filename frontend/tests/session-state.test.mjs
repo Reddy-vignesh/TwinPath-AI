@@ -69,3 +69,18 @@ test('simulation uses full recommendation details', async () => {
   await useTwinStore.getState().runSimulation([]);
   assert.equal(useTwinStore.getState().simulatedRecommendations[0].skill_gap.match_score, .5);
 });
+
+test('resume batch stops after account change during an in-flight write', async () => {
+  const { saveResumeSkills } = await store('../src/stores/resumeSkills.ts');
+  const first = deferred();
+  const requests = [];
+  client.post = async (_, body) => {
+    requests.push(body.skill_id);
+    return first.promise;
+  };
+  const pending = saveResumeSkills(['a', 'b'].map(skill_id => ({ skill_id, name: skill_id, level: '6' })));
+  session.resetSessionData();
+  first.reject(new Error('Session changed'));
+  assert.equal(await pending, null);
+  assert.deepEqual(requests, ['a']);
+});

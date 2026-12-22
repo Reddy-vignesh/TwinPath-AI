@@ -165,6 +165,15 @@ _EXCLUDED_CLAUSE_RE = re.compile(
 )
 
 
+SKILLS_LINE_RE = re.compile(
+    r"^\s*(?:core\s+|technical\s+|programming\s+|relevant\s+|other\s+)?"
+    r"(?:skills|languages|technologies|tools(?:\s*&\s*databases)?|frameworks|"
+    r"stack|tech\s+stack|core\s+cs|domains|databases|coursework(?:\s+topics)?|"
+    r"relevant\s+coursework|courses|developer\s+tools|key\s+subjects|core\s+cs\s+concepts|ai\s*&\s*algorithms)\s*(?::\s*(.*))?$",
+    re.IGNORECASE,
+)
+
+
 def allowed_skill_lines(text: str) -> list[str]:
     """Keep exclusion scope across wrapped lists until a new label or sentence."""
     result = []
@@ -173,6 +182,7 @@ def allowed_skill_lines(text: str) -> list[str]:
         line = line.strip()
         if (
             not line
+            or SKILLS_LINE_RE.match(line)
             or ":" in line
             or re.match(
                 r"^(?:skills|technical skills|projects|education|experience|"
@@ -185,7 +195,11 @@ def allowed_skill_lines(text: str) -> list[str]:
         for clause in re.split(
             r"(?<=[a-z])\.\s+(?!in\b)|;(?=\s*(?:not |no |planning |used |built ))", line, flags=re.I
         ):
-            if _EXCLUDED_CLAUSE_RE.search(clause):
+            exclusion = _EXCLUDED_CLAUSE_RE.search(clause)
+            if exclusion:
+                prefix = clause[: exclusion.start()].rstrip()
+                if not excluded and prefix.endswith((",", ";", "|")):
+                    result.append(prefix[:-1].strip())
                 excluded = clause.rstrip().endswith((":", ",", "with", "learn"))
                 continue
             if not excluded:

@@ -1,3 +1,5 @@
+import { saveResumeSkills } from '../stores/resumeSkills';
+import { sessionEpoch } from '../stores/sessionState';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useProfileStore, type SkillCatalogItem } from '../stores/profileStore';
@@ -51,11 +53,11 @@ function Section({ title, icon, children, badge }: { title: string; icon: React.
 
 // Academic Degree Mappings
 const DEGREE_OPTIONS_BY_LEVEL: Record<string, string[]> = {
-  'Undergraduate': ['B.Tech', 'B.E.', 'B.Sc', 'BCA', 'BBA', 'B.Com', 'BA', 'MBBS', 'Other Undergraduate Degree'],
+  'Undergraduate': ['B.Tech', 'B.E.', 'B.Sc', 'BCA', 'BBA', 'B.Com', 'BA', 'B.A.', 'MBBS', 'Other Undergraduate Degree'],
   'Postgraduate': ['M.Tech', 'M.E.', 'MBA', 'MCA', 'M.Sc', 'M.Com', 'MA', 'Other Postgraduate Degree'],
   'Diploma': ['Polytechnic Diploma', 'Post Graduate Diploma', 'Vocational Diploma', 'Other Diploma'],
-  'PhD': ['Ph.D in Engineering / Computer Science', 'Ph.D in Sciences', 'Ph.D in Management / Humanities', 'Other Doctorate'],
-  'High School': ['10+2 / Higher Secondary (Science)', '10+2 / Higher Secondary (Commerce)', '10+2 / Higher Secondary (Arts/Humanities)'],
+  'PhD': ['Ph.D', 'Ph.D in Engineering / Computer Science', 'Ph.D in Sciences', 'Ph.D in Management / Humanities', 'Other Doctorate'],
+  'High School': ['Class X', 'Class XII', '10+2 / Higher Secondary (Science)', '10+2 / Higher Secondary (Commerce)', '10+2 / Higher Secondary (Arts/Humanities)'],
 };
 
 // Application Context Checkboxes
@@ -136,8 +138,8 @@ export default function Profile() {
     linkedin_url: '',
     github_url: '',
     portfolio_url: '',
-    education_level: 'Undergraduate',
-    highest_degree: 'B.Tech',
+    education_level: '',
+    highest_degree: '',
     current_major: '',
     current_university: '',
     current_cgpa: '',
@@ -280,17 +282,6 @@ export default function Profile() {
 
   useEffect(() => {
     if (profile) {
-      // Determine initial education level from highest_degree if present
-      let initialLevel = 'Undergraduate';
-      if (profile.highest_degree) {
-        for (const [lvl, degrees] of Object.entries(DEGREE_OPTIONS_BY_LEVEL)) {
-          if (degrees.includes(profile.highest_degree)) {
-            initialLevel = lvl;
-            break;
-          }
-        }
-      }
-
       setCodingProfiles(profile.coding_profiles ?? []);
       setForm({
         bio: profile.bio ?? '',
@@ -299,8 +290,8 @@ export default function Profile() {
         linkedin_url: profile.linkedin_url ?? '',
         github_url: profile.github_url ?? '',
         portfolio_url: profile.portfolio_url ?? '',
-        education_level: profile.education_level ?? initialLevel,
-        highest_degree: profile.highest_degree ?? (DEGREE_OPTIONS_BY_LEVEL[initialLevel]?.[0] || 'B.Tech'),
+        education_level: profile.education_level ?? '',
+        highest_degree: profile.highest_degree ?? '',
         current_major: profile.current_major ?? '',
         current_university: profile.current_university ?? '',
         current_cgpa: profile.current_cgpa?.toString() ?? '',
@@ -331,10 +322,8 @@ export default function Profile() {
   const handleField = (field: string, value: any) => {
     setForm(f => {
       const updated = { ...f, [field]: value };
-      // When education_level changes, auto-set highest_degree to first degree in that level
-      if (field === 'education_level') {
-        const availableDegrees = DEGREE_OPTIONS_BY_LEVEL[value] || [];
-        updated.highest_degree = availableDegrees[0] || '';
+      if (field === 'education_level' && value !== f.education_level) {
+        updated.highest_degree = '';
       }
       return updated;
     });
@@ -351,8 +340,17 @@ export default function Profile() {
   };
 
   const handleSave = async () => {
+    const epoch = sessionEpoch();
     setSaveError('');
     setSaveSuccess(false);
+
+    const degreeLevel = Object.keys(DEGREE_OPTIONS_BY_LEVEL).find(level =>
+      DEGREE_OPTIONS_BY_LEVEL[level].includes(form.highest_degree));
+    if (degreeLevel && form.education_level && form.education_level !== degreeLevel &&
+        (profile?.education_level !== form.education_level || profile?.highest_degree !== form.highest_degree)) {
+      setSaveError('Choose a degree that matches your education level before saving.');
+      return;
+    }
 
     try {
       // 1. Update user name via /auth/me
@@ -361,7 +359,9 @@ export default function Profile() {
           first_name: firstName.trim(),
           last_name: lastName.trim(),
         });
+        if (epoch !== sessionEpoch()) return;
         await useAuthStore.getState().fetchUser();
+        if (epoch !== sessionEpoch()) return;
       }
 
       // 2. Prepare Profile Payload
@@ -482,12 +482,6 @@ export default function Profile() {
       setResumeError('Maximum PDF size is 10 MB.');
       return;
     }
-    setResumeSkills([]);
-    setResumeUnmatched([]);
-    setResumeQualifications([]);
-    setResumeFieldSuggestions([]);
-    setResumeEducationEntries([]);
-    setBulkResumeLevel('');
     setUploadingResume(true);
     setResumeError('');
     setResumeSuccessBanner(null);
@@ -533,6 +527,7 @@ export default function Profile() {
           isIdentity: m.isIdentity,
         }));
 
+      setBulkResumeLevel('');
       setResumeFieldSuggestions(nextFieldSuggestions);
       setResumeEducationEntries(eduEntries);
       setResumeQualifications(quals);
@@ -603,20 +598,12 @@ export default function Profile() {
     }
     setAddingSkill(true);
     setResumeError('');
-    const succeededIds: string[] = [];
-    const failedNames: string[] = [];
-    for (const sk of toAdd) {
-      try {
-        await apiClient.post('/skills', {
-          skill_id: sk.skill_id,
-          proficiency_level: Number(sk.level),
-          source: 'Resume mention; self-assessed',
-        });
-        succeededIds.push(sk.skill_id);
-      } catch {
-        failedNames.push(sk.name);
-      }
+    const result = await saveResumeSkills(toAdd);
+    if (!result) {
+      setAddingSkill(false);
+      return;
     }
+    const { succeededIds, failedNames } = result;
     if (succeededIds.length > 0) {
       setResumeSkills((items) => items.filter((item) => !succeededIds.includes(item.skill_id)));
       await fetchSkills();
@@ -740,8 +727,10 @@ export default function Profile() {
       <CyberResumeUpload
         onFileSelect={handleResumeFile}
         uploading={uploadingResume}
+        disabled={addingSkill}
       />
 
+      <fieldset disabled={uploadingResume || addingSkill} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {/* Extracted Identity & Field Suggestions (never auto-overwrites) */}
       {resumeFieldSuggestions.length > 0 && (
         <section className="card" style={{ padding: '1rem 1.25rem', marginBottom: '1rem' }}>
@@ -951,6 +940,7 @@ export default function Profile() {
         </section>
       )}
 
+      </fieldset>
       {resumeError && (
         <div style={{
           background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)',
@@ -1197,16 +1187,20 @@ export default function Profile() {
       <Section title="2. Academic Profile" icon={<GraduationCap size={18} color="var(--accent-primary)" />} badge="Dependent Taxonomy">
         <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
 
-          {/* Step 1: Highest Education Level */}
+          {/* Step 1: Highest Education Level/}
           <div>
             <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Step 1: Highest Education Level *
+              Step 1: Highest Education Level
             </label>
             <select
               className="input-field"
+              aria-label="Education level"
               value={form.education_level}
               onChange={e => handleField('education_level', e.target.value)}
             >
+              <option value="">Select education level</option>
+              {form.education_level && !Object.hasOwn(DEGREE_OPTIONS_BY_LEVEL, form.education_level) &&
+                <option value={form.education_level}>{form.education_level}</option>}
               <option value="High School">High School</option>
               <option value="Diploma">Diploma</option>
               <option value="Undergraduate">Undergraduate</option>
@@ -1218,13 +1212,17 @@ export default function Profile() {
           {/* Step 2: Dependent Degree Options */}
           <div>
             <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Step 2: Degree Program *
+              Step 2: Degree Program
             </label>
             <select
               className="input-field"
+              aria-label="Degree program"
               value={form.highest_degree}
               onChange={e => handleField('highest_degree', e.target.value)}
             >
+              <option value="">Select degree</option>
+              {form.highest_degree && !DEGREE_OPTIONS_BY_LEVEL[form.education_level]?.includes(form.highest_degree) &&
+                <option value={form.highest_degree}>{form.highest_degree}</option>}
               {(DEGREE_OPTIONS_BY_LEVEL[form.education_level] || []).map(deg => (
                 <option key={deg} value={deg}>{deg}</option>
               ))}
