@@ -124,3 +124,24 @@ Weighted empirical quartiles. Exploratory minimum 100 observations. Code 251
 No repeat visits pooled. No role-specific, fresher, annual CTC or current-market
 inference. Next verify mappings, sampling uncertainty and external comparability.
 No user-facing salary changes or production use authorized by this research.
+
+## Stage 5C–5D | Local occupation mapping and calibration experiment
+
+All 20 seed careers reviewed by duties. research/stage5/careers.csv assigns 19 primary
+NCO-2015 groups (10 distinct) and excludes founder equity income. Alternatives flag
+ambiguity and are never substituted to increase coverage. Sources include DGE NCO
+2015 volume I (https://dge.gov.in/dge/sites/default/files/2023-07/National_Classification_of_Occupations_Vol_I-2015.pdf)
+and MoSPI PLFS 2023–24 (https://microdata.gov.in/NADA/index.php/catalog/213).
+Run python research/stage5/calibrate.py <private-zip> for local aggregate JSON.
+
+Exploratory thresholds chosen before scoring were 100 observations overall and 20
+per quarter. Seven groups passed (3,184 observations). Eleven titles share these
+benchmarks. Groups 212, 252 and 264 failed the screen. Four quarter holdouts used
+the other three quarters for fitting. Pooled median uses all eligible salaried
+occupations. Blend uses 75% group and 25% pooled. Equal-group average weighted
+monthly absolute errors were INR 22,999 pooled, 14,517 group and 15,074 blended.
+The group method won 19/28 folds and had lowest combined error in each group.
+Two identical result hashes. Prefer group median for descriptive research only.
+No individual or role labels, longitudinal forecast, survey-design uncertainty
+intervals or fresher validation. Next validate mappings and role-specific sources
+before integration. No production use of restricted survey records.

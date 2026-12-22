@@ -1,0 +1,21 @@
+career,primary,alternative,fit,rationale
+Software Engineer,251,,aligned,Software development and testing
+Data Scientist,212,251,proxy,Statistical modelling overlaps with production software
+Product Manager,122,242,proxy,Product strategy spans development management and organisational analysis
+UX/UI Designer,216,251,proxy,Visual design family 2166 shares a group with architects
+DevOps Engineer,252,251,proxy,Infrastructure operations overlap with pipeline programming
+Machine Learning Engineer,251,212,proxy,Deploying model software also requires statistical modelling
+Cybersecurity Analyst,252,,proxy,Network security shares a group with database and systems work
+Data Engineer,252,251,proxy,Database infrastructure overlaps with pipeline development
+Cloud Solutions Architect,252,251,proxy,Network and system design overlaps with software architecture
+Financial Analyst,241,,aligned,Financial analysis within finance professions
+Management Consultant,242,,aligned,Management and organisation analysis
+Digital Marketing Manager,243,122,proxy,Campaign execution is marketing work while department management differs
+AI Research Scientist,212,251,proxy,Statistical research and experimental software span groups
+Mobile App Developer,251,,aligned,Mobile application development
+Biomedical Engineer,214,215,proxy,Medical device engineering can include electronics
+Full Stack Developer,251,,aligned,Web application development across client and server
+Quantitative Analyst,212,241,proxy,Mathematical modelling overlaps with financial analysis
+Technical Writer,264,,aligned,Technical documentation falls in family 2641
+Startup Founder / Entrepreneur,,,excluded,Founder returns include ownership income outside regular wage measurement
+Robotics Engineer,214,215,proxy,Mechanical automation overlaps with electronics and control systems
