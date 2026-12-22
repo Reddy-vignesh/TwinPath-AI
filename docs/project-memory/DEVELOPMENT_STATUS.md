@@ -108,3 +108,19 @@ assigning those stages. The older table below is a separate completed audit.
 
 1. Await explicit owner authorization before beginning Stage 5.
 2. Optional: run an interactive live `password_reset` OTP / guest write-smoke walkthrough, audit `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin` on `public` sequences (table grants remain `0`), and confirm retirement of merged legacy branches (`impl/stage4b-exp4-taxonomy`, `fix/stage4a-critical-correctness`, `staging`, `project_recovery_audit`).
+
+## Stage 5B — PLFS 2023–24 local research
+
+Run python research/stage5/plfs_2023_24.py <private-zip> locally. Survey DDI-IND-CSO-PLFS-2023-24,
+MoSPI https://microdata.gov.in/NADA/index.php/catalog/213 and weighting instructions
+https://microdata.gov.in/NADA/index.php/catalog/213/download/5154. Registered non-commercial
+use only. Keep unit records outside Git and external services.
+
+Verified ZIP and all four CSV dimensions. First visits only, CWS 31/71/72, positive
+monthly earnings and available occupation/weight fields. 46,294 eligible of 46,364.
+Combined multiplier divided by 100 for NSS=NSC or 200 otherwise, then by NO_QTR.
+Weighted empirical quartiles. Exploratory minimum 100 observations. Code 251
+(n=1,039) has monthly INR quartiles 38,400 / 48,000 / 65,000. Unweighted median 45,000.
+No repeat visits pooled. No role-specific, fresher, annual CTC or current-market
+inference. Next verify mappings, sampling uncertainty and external comparability.
+No user-facing salary changes or production use authorized by this research.
