@@ -1,5 +1,20 @@
 # Development Status — Decision Twin AI (TwinPath AI)
 
+## Stage 5 validation | Local candidate 5b19d14
+
+Reran research/stage5/calibrate.py on the private PLFS 2023-24 archive.
+All quarter results reproduced and all 20 career mappings matched the API lookup.
+Seven groups qualify (100 total and 20 per quarter minimum). Five aligned roles
+and six indirect matches show group earnings. Nine have no benchmark. Annualized
+monthly earnings provide historical context only. Individual estimates remain
+illustrative USD conversions. Keep microdata outside Git.
+
+Passed 148 backend tests, Ruff, Black, mypy, 9 frontend tests, lint, production
+build, 29 browser checks and isolated PostgreSQL migration and rollback checks.
+Stage 4C and 5 remain local. Obtain a fresh private backup, check its checksum
+and test an isolated restore before main. GitHub CI, Docker and Render checks
+remain outstanding. Verify each release before advancing.
+
 ## Stage 4C follow-up review — 285cc9f
 
 Reviewed against ddc4159. Eight failing parser regressions now pass (19/27 to 27/27).

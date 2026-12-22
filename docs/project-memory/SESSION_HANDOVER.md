@@ -1,3 +1,18 @@
+## Stage 5 validation | Local candidate 5b19d14
+
+Reran research/stage5/calibrate.py on the private PLFS 2023-24 archive.
+All quarter results reproduced and all 20 career mappings matched the API lookup.
+Seven groups qualify (100 total and 20 per quarter minimum). Five aligned roles
+and six indirect matches show group earnings. Nine have no benchmark. Annualized
+monthly earnings provide historical context only. Individual estimates remain
+illustrative USD conversions. Keep microdata outside Git.
+
+Passed 148 backend tests, Ruff, Black, mypy, 9 frontend tests, lint, production
+build, 29 browser checks and isolated PostgreSQL migration and rollback checks.
+Stage 4C and 5 remain local. Obtain a fresh private backup, check its checksum
+and test an isolated restore before main. GitHub CI, Docker and Render checks
+remain outstanding. Verify each release before advancing.
+
 # Stage 5A | Salary evidence baseline
 
 Owner directed continuation in an isolated local branch impl/stage5a-salary-evidence.
@@ -7,13 +22,6 @@ careers. Requiring confirmed skill levels and populated certification evidence r
 both counts to zero. One unpriced role stays unavailable. Partial proficiency retained.
 Two regression tests failed before and passed after. Full backend 147 passed, Ruff,
 Black and mypy passed. Local only. No frontend change or production release.
-
-Domestic calibration pending. Obtain authorized PLFS person data and documentation
-from https://microdata.gov.in/NADA/index.php/catalog/213/get-microdata (login required).
-Verify occupation version, weights, visit deduplication, earnings period, sample size
-and role crosswalk before comparing estimates on held-out data. Keep raw data outside
-Git. Broad occupational monthly wages cannot establish role-specific annual CTC.
-Existing converted INR ranges remain illustrative. Subsequent notes are historical.
 
 # Stage 4C review follow-up | Local release candidate
 
