@@ -1,5 +1,15 @@
-# Stage 4C.2 | Local candidate ready for independent review
+# Stage 4C review follow-up | Local release candidate
 
+Branch impl/stage4c-resume-hardening. Verified code 285cc9ffe81de3f7edacc60d17fc421674253cf6.
+Use this revision for release review. Subsequent memory-only commits record the evidence.
+Archive TwinPath_AI_Stage_4C_Review_285cc9f.zip in Downloads. SHA-256 03ce4b6bcf709804c1ab1ea4aab381472aedceaeb24e6309990b996e22f9e336.
+Scoped independent frontend review passed after the selector fix. Local backend review
+and regressions passed. Separate external supervisor sign-off and owner authorization
+are pending. No push, CI, merge, live backup or deployment performed in this review.
+Before release, recheck main and runtime, obtain fresh verified private backup and
+isolated restore, run CI, then follow the deployment and rollback runbook. Stage 5 paused.
+
+## Historical checkpoint for ddc4159
 Branch impl/stage4c-resume-hardening. Review commit ddc415926122d4664ea72e824b5be7cc68eeb781.
 The following memory-only checkpoint records verification separately. Use the pinned
 review commit to reproduce the package. Parent 9a50cc4 is the local rollback point.

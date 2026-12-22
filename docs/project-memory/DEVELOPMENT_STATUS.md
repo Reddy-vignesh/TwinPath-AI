@@ -1,6 +1,20 @@
 # Development Status — Decision Twin AI (TwinPath AI)
 
-## Current improvement workflow — Stage 4C.2
+## Stage 4C follow-up review — 285cc9f
+
+Reviewed against ddc4159. Eight failing parser regressions now pass (19/27 to 27/27).
+Fixed wrapped skill context, contradictory dates, invalid annotation normalization and
+false degrees from ordinary prose. Guarded session changes during bulk writes, kept
+unsaved choices on invalid replacement, removed invented education defaults and
+validated changed degree pairs. The reviewer confirmed the education control repair.
+
+Exact revision passed 145 backend tests, 9 frontend tests, 28 Chrome checks with zero
+page exceptions, static checks, build and two isolated PG17 migration/seed/rollback
+drills. Two frozen reruns reproduced 0.9880 development, 1.0000 held-out and 0.9610
+v1.2 F1. No catalog or migration changes in this follow-up. The small synthetic suite
+cannot establish general accuracy. See SESSION_HANDOVER.md for pending release gates.
+
+## Historical implementation checkpoint — Stage 4C.2
 
 Local implementation and verification complete on impl/stage4c-resume-hardening
 at ddc415926122d4664ea72e824b5be7cc68eeb781. Independent implementation assessment,
