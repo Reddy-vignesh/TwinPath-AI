@@ -1,3 +1,20 @@
+# Stage 5A | Salary evidence baseline
+
+Owner directed continuation in an isolated local branch impl/stage5a-salary-evidence.
+Code cefaa8e53fcd4d3e986773208273a54745d6ad7f. Stage 4C release remains pending separately.
+The API-shaped empty twin reduced midpoint and inflated coverage for 19/19 priced
+careers. Requiring confirmed skill levels and populated certification evidence reduced
+both counts to zero. One unpriced role stays unavailable. Partial proficiency retained.
+Two regression tests failed before and passed after. Full backend 147 passed, Ruff,
+Black and mypy passed. Local only. No frontend change or production release.
+
+Domestic calibration pending. Obtain authorized PLFS person data and documentation
+from https://microdata.gov.in/NADA/index.php/catalog/213/get-microdata (login required).
+Verify occupation version, weights, visit deduplication, earnings period, sample size
+and role crosswalk before comparing estimates on held-out data. Keep raw data outside
+Git. Broad occupational monthly wages cannot establish role-specific annual CTC.
+Existing converted INR ranges remain illustrative. Subsequent notes are historical.
+
 # Stage 4C review follow-up | Local release candidate
 
 Branch impl/stage4c-resume-hardening. Verified code 285cc9ffe81de3f7edacc60d17fc421674253cf6.
