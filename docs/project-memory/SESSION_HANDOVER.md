@@ -1,15 +1,19 @@
-# Stage 4C.2 local candidate
+# Stage 4C.2 | Local candidate ready for independent review
 
-Branch impl/stage4c-resume-hardening extends 9a50cc448ef9aec90a2f7b3c7ab2da9aef3ae811 (rollback point).
-Use git log -1 and the external Stage 4C final review manifest for the exact candidate SHA.
-Recovered the accepted investigation and reproduced its JSON byte for byte. Corrected
-academic entry grouping, dates and summaries, URL validation, review sections, negation
-and title filtering. Expanded the isolated browser runner. Grafana and Cryptography
-remain canonical. No catalog edits or schema migration. The first verification cycle
-passed 131 backend tests, 8 frontend tests, 26 browser checks and isolated PG17 rollback.
-Additional headerless pairing coverage exposed institution reuse, corrected in this candidate.
-Final results belong in the external review package. Await independent review and owner
-authorization before any release. Production state below is historical.
+Branch impl/stage4c-resume-hardening. Review commit ddc415926122d4664ea72e824b5be7cc68eeb781.
+The following memory-only checkpoint records verification separately. Use the pinned
+review commit to reproduce the package. Parent 9a50cc4 is the local rollback point.
+GitHub main was verified at b84c7b1. Runtime 98d4353 is historical and needs a fresh
+check before release. No remote candidate branch was observed.
+
+Review file in Downloads — TwinPath_AI_Stage_4C_Final_Review.zip
+SHA-256 d2407bd3c2dd70dee11a09ffc9f320e813c964592496ef66562a10e2ff189cba
+
+All 15 payload hashes and both Git patches matched. See DEVELOPMENT_STATUS.md for
+results and scope. The accepted investigation predates these code changes. Obtain
+independent assessment of the implementation package, resolve verified findings,
+then request owner release approval. Keep Stage 5 paused. The following checkpoint
+describes the earlier production release.
 
 # Session Handover — Decision Twin AI (TwinPath AI)
 

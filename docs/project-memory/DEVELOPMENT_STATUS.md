@@ -1,5 +1,35 @@
 # Development Status — Decision Twin AI (TwinPath AI)
 
+## Current improvement workflow — Stage 4C.2
+
+Local implementation and verification complete on impl/stage4c-resume-hardening
+at ddc415926122d4664ea72e824b5be7cc68eeb781. Independent implementation assessment,
+merge, deployment and live verification are pending.
+
+- C-01–05 pair academic rows, parse month ranges, preserve unknown completion and
+  restrict GPA and graduation year to the chosen degree. The M.Tech example now
+  leaves the year blank instead of borrowing 2024 from B.Tech.
+- C-06–08 and C-10 use bounded sections, shared exclusions, parsed social hosts
+  and degree context. Grafana and Cryptography remain canonical. C-09 extends
+  the existing browser checks from 15 to 26. All passed with zero page exceptions.
+- Final evidence includes 134 backend and 8 frontend passes, Ruff, Black, mypy,
+  Oxlint, TypeScript and Vite. PG17 upgrade inserted ten skills, preserving UUIDs.
+  Rollback retained the referenced addition and removed nine unreferenced rows.
+- Two synthetic runs per version. Development F1 stayed 0.9880, held-out rose
+  from 0.9825 to 1.0000 after removing Communication in HO4C-04. Frozen v1.2
+  stayed 0.9610. Small samples and variable latency limit generalization.
+  Ambiguous layouts, geographic suffixes and unfamiliar headings still need review.
+- Next gate is independent assessment of the pinned ZIP in SESSION_HANDOVER.md.
+  For each verified finding, preserve a failing example, compare alternatives,
+  rerun component and cross-component checks on the final revision and regenerate
+  both patches and the checksum manifest. Release requires explicit owner approval.
+
+Stage 5 is Indian salary intelligence and calibration, pending. The recovered
+STAGE3_INDEPENDENT_IMPROVEMENT_PLAN.md describes six waves. It does not define
+current improvement Stages 6–8. Obtain the original numbered roadmap before
+assigning those stages. The older table below is a separate completed audit.
+
+## Historical production checkpoint
 > **Last Verified:** 2026-12-21 | **Primary / Production Branch:** `main` (`98d4353` deployed live on Render; rollback checkpoint `2339cf6`).
 
 ---
