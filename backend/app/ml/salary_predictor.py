@@ -11,6 +11,7 @@ from typing import Any, ClassVar
 
 import structlog
 
+from app.ml.india_reference import india_reference
 from app.ml.taxonomy_registry import get_taxonomy_registry
 
 logger = structlog.get_logger(__name__)
@@ -85,6 +86,7 @@ class SalaryPredictor:
             "predicted_salary_mid": 0,
             "predicted_salary_high": 0,
             "career_range": {},
+            "india_reference": india_reference(str(career.get("title") or "")),
             "composite_score": 0.0,
             "confidence": "unavailable",
             "factors": {},

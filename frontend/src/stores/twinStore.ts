@@ -63,6 +63,15 @@ export interface SimulationImpact {
 }
 
 export interface SalaryPrediction {
+  india_reference?: {
+    nco: string;
+    occupation: string;
+    proxy: boolean;
+    sample_size: number;
+    monthly_p25_inr: number;
+    monthly_median_inr: number;
+    monthly_p75_inr: number;
+  } | null;
   career_id: string;
   career_title: string;
   predicted_salary_low: number;

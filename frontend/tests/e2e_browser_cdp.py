@@ -764,6 +764,11 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                 careers_text = await cdp.eval("document.body.innerText")
                 await click_sidebar(cdp, "Salary Predictions", "/salary")
                 await cdp.wait_for("document.body.innerText.includes('LPA')", timeout=20.0, desc="Salary INR LPA")
+                await cdp.wait_for("document.querySelector('article') && document.body.innerText.includes('Illustrative USD conversion')", timeout=20.0, desc="Salary response rendered")
+                record("India benchmark coverage", await cdp.eval("""[...document.querySelectorAll('article')].every(a =>
+                    a.innerText.includes('Indian occupation benchmark unavailable') ||
+                    (a.innerText.includes('MoSPI PLFS 2023–24') && a.innerText.includes('NCO ') && a.innerText.includes('LPA median')))"""),
+                    "Each career shows a sourced group or an explicit unavailable state")
                 salary_text = await cdp.eval("document.body.innerText")
                 salary_ok = (
                     "₹" in careers_text

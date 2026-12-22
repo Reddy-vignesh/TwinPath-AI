@@ -142,6 +142,16 @@ class SalaryPredictionRequest(BaseModel):
     top_k: int = Field(default=5, ge=1, le=20)
 
 
+class IndiaEarningsReference(BaseModel):
+    nco: str
+    occupation: str
+    proxy: bool
+    sample_size: int
+    monthly_p25_inr: int
+    monthly_median_inr: int
+    monthly_p75_inr: int
+
+
 class SalaryPredictionResult(BaseModel):
     """Salary prediction for a single career."""
 
@@ -149,6 +159,7 @@ class SalaryPredictionResult(BaseModel):
     career_id: str
     predicted_salary_low: int
     predicted_salary_mid: int
+    india_reference: IndiaEarningsReference | None = None
     predicted_salary_high: int
     currency: str
     period: str

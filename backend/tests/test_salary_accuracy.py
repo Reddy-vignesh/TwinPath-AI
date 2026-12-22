@@ -86,3 +86,19 @@ def test_partial_skill_evidence_is_retained():
     gap = SkillGapAnalyzer().analyze(skills, CAREER)
     result = SalaryPredictor().predict({"skills": skills, "certifications": []}, CAREER, gap)
     assert result["factors"] == {"skill_match": gap["match_score"]}
+
+
+def test_indian_reference_coverage_and_units():
+    from app.ml.seed_data import CAREER_SEED_DATA
+
+    predictions = SalaryPredictor().predict_multiple({}, CAREER_SEED_DATA)
+    refs = {p["career_title"]: SalaryPredictionResult.model_validate(p).india_reference
+            for p in predictions}
+    assert sum(value is not None for value in refs.values()) == 11
+    assert refs["Software Engineer"].monthly_median_inr == 48000
+    assert refs["Machine Learning Engineer"].proxy
+    assert refs["Data Scientist"] is None
+    assert refs["Startup Founder / Entrepreneur"] is None
+    assert all(r.monthly_p25_inr <= r.monthly_median_inr <= r.monthly_p75_inr
+               and r.sample_size >= 100 for r in refs.values() if r)
+    assert all(p["currency"] == "USD" for p in predictions)
