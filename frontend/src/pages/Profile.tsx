@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import { createPortal } from 'react-dom';
 import { useDialog } from '../components/useDialog';
 import { saveResumeSkills } from '../stores/resumeSkills';
@@ -118,13 +119,18 @@ export default function Profile() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const {
-    profile, skills, skillCatalog,
+    updateCompleteness, skills, skillCatalog,
     isLoading, isSaving, isLoadingSkills, isLoadingCatalog, catalogError,
     fetchProfile, updateProfile, fetchSkills,
     fetchFullSkillCatalog, searchSkillCatalog, updateSkillProficiency,
   } = useProfileStore();
 
-  const [interestScore, setInterestScore] = useState<{ profile: typeof profile; score: number }>();
+  // Score-only updates must not rehydrate the form over an unsaved draft.
+  const profile = useProfileStore(useShallow(state => {
+    if (!state.profile) return null;
+    const { twin_completeness_score: _score, ...fields } = state.profile;
+    return fields;
+  }));
 
   // User identity names
   const [firstName, setFirstName] = useState('');
@@ -632,8 +638,7 @@ export default function Profile() {
     }
   };
 
-  const completeness = interestScore && interestScore.profile === profile
-    ? interestScore.score : profile?.twin_completeness_score ?? 0;
+  const completeness = useProfileStore(state => state.profile?.twin_completeness_score ?? 0);
   const isComplete = completeness >= 0.8;
 
   if (isLoading && !profile) {
@@ -1709,7 +1714,7 @@ export default function Profile() {
 
       <Section title="5. Domain Interests" icon={<Heart size={18} color="var(--accent-primary)" />}>
         {profile ? (
-          <InterestEditor key={profile.id} onScore={score => setInterestScore({ profile, score })} />
+          <InterestEditor key={profile.id} onScore={updateCompleteness} />
         ) : (
           <p>{isLoading ? 'Loading profile…' : 'Save your profile before adding interests.'}</p>
         )}

@@ -647,6 +647,23 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                 ready = """document.querySelector('fieldset[aria-label="Domain interests"]:enabled')"""
                 await cdp.wait_for(picker, desc="Interest catalog loaded")
 
+                draft = """document.querySelector('textarea[placeholder^="Describe your engineering"]')"""
+                await cdp.eval(f"""(() => {{
+                    const bio = {draft};
+                    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+                    set.call(bio, 'Unsaved test draft');
+                    bio.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                }})()""")
+
+                async def check_scores(action):
+                    values = await cdp.eval("""[
+                        document.querySelector('.completion-label').parentElement.textContent,
+                        document.querySelector('[title^="Weighted percentage of filled profile sections ("]').textContent
+                    ].map(text => text.match(/[0-9]+%/)[0])""")
+                    record("Completeness after " + action, values[0] == values[1] and
+                           await cdp.eval(f"{draft}.value === 'Unsaved test draft'"),
+                           "Header matches profile and the unsaved bio survived")
+
                 def robotics_level():
                     with sqlite3.connect(db_path) as db:
                         return db.execute(
@@ -661,6 +678,7 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                 }})()""")
                 await cdp.eval(f"{ready}.querySelector('button').click()")
                 await cdp.wait_for(f"{ready} && {level}", desc="Robotics saved")
+                await check_scores("adding an interest")
                 record("Interest added", robotics_level() == [(5,)] and await cdp.eval(
                     f"!Array.from({picker}.options).some(o => o.text === 'Robotics')"
                 ), "Saved once and removed from choices")
@@ -676,6 +694,7 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                     f"{ready} && !{level} && Array.from({picker}.options).some(o => o.text === 'Robotics')",
                     desc="Robotics available again",
                 )
+                await check_scores("removing an interest")
                 record("Interest removed", robotics_level() == [], "Shared topic still available")
 
                 # 9. PDF resume upload & review-gated skill save (SQL)
