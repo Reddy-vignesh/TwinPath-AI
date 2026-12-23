@@ -64,7 +64,10 @@ class Skill(UUIDMixin, TimestampMixin, Base):
     user_skills: Mapped[list[UserSkill]] = relationship(
         "UserSkill",
         back_populates="skill",
-        lazy="noload",
+        # Explicit reads only. The database cascades unloaded links on delete.
+        lazy="raise",
+        cascade="save-update, merge, delete",
+        passive_deletes=True,
     )
 
     __table_args__ = (Index("ix_skills_category", "category"),)

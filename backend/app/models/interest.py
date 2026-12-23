@@ -54,7 +54,10 @@ class Interest(UUIDMixin, TimestampMixin, Base):
     user_interests: Mapped[list[UserInterest]] = relationship(
         "UserInterest",
         back_populates="interest",
-        lazy="noload",
+        # Explicit reads only. The database cascades unloaded links on delete.
+        lazy="raise",
+        cascade="save-update, merge, delete",
+        passive_deletes=True,
     )
 
     __table_args__ = (Index("ix_interests_category", "category"),)
