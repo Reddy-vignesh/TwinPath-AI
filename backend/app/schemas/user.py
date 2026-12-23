@@ -34,6 +34,8 @@ class UserRead(BaseModel):
 class UserUpdate(BaseModel):
     """User profile update request."""
 
+    model_config = {"str_strip_whitespace": True}
+
     first_name: str | None = Field(
         default=None,
         min_length=1,

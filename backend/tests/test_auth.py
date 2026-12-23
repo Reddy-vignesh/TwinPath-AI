@@ -244,3 +244,31 @@ def test_send_email_strips_brevo_key_and_handles_http_errors(monkeypatch):
     captured["body"] = '{"code":"unauthorized","message":"Key not found"}'
     with pytest.raises(RuntimeError, match="Email delivery failed"):
         auth.send_email("student@gmail.com", "123456", "registration")
+
+
+async def test_admin_role_filter_validation(client, db_session):
+    headers = bearer(await client.post(BASE + "guest", json={"name": "Tester"}))
+    url = "/api/v1/admin/users"
+    assert (await client.get(url, headers=headers)).status_code == 403
+    user = await db_session.scalar(select(User))
+    user.role = "admin"
+    await db_session.commit()
+    assert (await client.get(url + "?role=invalid", headers=headers)).status_code == 422
+    assert (await client.get(url + "?role=admin", headers=headers)).status_code == 200
+
+
+async def test_name_patch_strips_and_rejects_blank(client):
+    headers = bearer(await client.post(BASE + "guest", json={"name": "Tester"}))
+    for field in ("first_name", "last_name"):
+        response = await client.patch(BASE + "me", headers=headers, json={field: "   "})
+        assert response.status_code == 422
+    response = await client.patch(BASE + "me", headers=headers, json={"first_name": "  Alex  "})
+    assert response.status_code == 200
+    assert (await client.get(BASE + "me", headers=headers)).json()["data"]["first_name"] == "Alex"
+
+
+async def test_blank_feedback_envelope(client):
+    response = await client.post("/api/v1/feedback", json={"message": "   "})
+    assert response.status_code == 400
+    assert response.json()["success"] is False
+    assert response.json()["message"] == "Message cannot be empty"

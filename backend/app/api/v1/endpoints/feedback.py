@@ -6,13 +6,13 @@ from typing import Any
 from uuid import UUID
 
 import structlog
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.core.exceptions import UnauthorizedException
+from app.core.exceptions import BadRequestException, UnauthorizedException
 from app.core.security import get_current_user
 from app.db.session import get_db
 from app.models.feedback import FeedbackReport
@@ -40,10 +40,10 @@ async def submit_feedback(
 ) -> dict[str, Any]:
     """
     Submit user feedback, bug report, or feature request.
-    Stores in Supabase database and logs entry for email notification.
+    Store the report in the database for review.
     """
     if not body.message or len(body.message.strip()) == 0:
-        raise HTTPException(status_code=400, detail="Message cannot be empty")
+        raise BadRequestException(message="Message cannot be empty")
 
     user_email = body.email
     user_id = None

@@ -49,7 +49,7 @@ export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
         onClose();
       }, 2000);
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.detail || 'Failed to send feedback. Please try again.');
+      setErrorMsg(err?.response?.data?.message || err?.response?.data?.detail || 'Failed to send feedback. Please try again.');
     } finally {
       setIsSubmitting(false);
     }

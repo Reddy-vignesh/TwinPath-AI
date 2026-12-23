@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.constants import UserRole
 from app.core.exceptions import ForbiddenException
 from app.core.response import success_response
 from app.core.security import TokenPayload, get_current_user
@@ -47,7 +48,7 @@ def _get_service(session: AsyncSession = Depends(get_db)) -> AdminService:
 async def list_users(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    role: str | None = None,
+    role: UserRole | None = None,
     is_active: bool | None = None,
     search: str | None = Query(None, max_length=100),
     sort_by: str = Query("created_at"),
@@ -56,12 +57,10 @@ async def list_users(
     service: AdminService = Depends(_get_service),
 ) -> dict[str, Any]:
     """List users with filtering, search, and pagination."""
-    from app.core.constants import UserRole
-
     params = UserListParams(
         page=page,
         page_size=page_size,
-        role=UserRole(role) if role else None,
+        role=role,
         is_active=is_active,
         search=search,
         sort_by=sort_by,
