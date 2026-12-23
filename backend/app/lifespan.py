@@ -87,16 +87,23 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             await dispose_engine()
             raise RuntimeError("SQLite fallback schema initialization failed.") from schema_err
 
-    from app.db.catalog import build_seed_manifest_chunks, seed_careers, seed_skills_with_report
+    from app.db.catalog import (
+        build_seed_manifest_chunks,
+        seed_careers,
+        seed_interests,
+        seed_skills_with_report,
+    )
     from app.db.session import get_session_factory
 
     try:
         async with get_session_factory().begin() as session:
             careers = await seed_careers(session)
+            interests_added = await seed_interests(session)
             skill_report = await seed_skills_with_report(session)
         logger.info(
             "Catalogs ready",
             careers=careers,
+            interests_added=interests_added,
             skills_added=skill_report["inserted_count"],
             skill_categories_updated=len(skill_report["updated_categories"]),
         )

@@ -13,9 +13,11 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.constants import InterestCategory
 from app.ml.seed_data import CAREER_SEED_DATA
 from app.ml.seed_skills import SKILL_SEED
 from app.models.career import Career
+from app.models.interest import Interest
 from app.models.skill import Skill
 
 MANIFEST_TYPE_SKILL_SEED = "catalog_skill_seed_v1"
@@ -131,6 +133,51 @@ def reconstruct_seed_manifest(
 
 def insert_for(session: AsyncSession) -> Callable[..., Any]:
     return sqlite_insert if session.get_bind().dialect.name == "sqlite" else pg_insert
+
+
+# Starter topics are independent of user selections and career ranking weights.
+INTEREST_TOPICS = {
+    InterestCategory.TECHNOLOGY: (
+        "Software Development",
+        "Artificial Intelligence",
+        "Cybersecurity",
+        "Cloud Computing",
+    ),
+    InterestCategory.BUSINESS: (
+        "Entrepreneurship",
+        "Finance",
+        "Product Management",
+        "Digital Marketing",
+    ),
+    InterestCategory.CREATIVE: ("Visual Design", "Writing", "Music"),
+    InterestCategory.SCIENCE: ("Data Science", "Mathematics", "Environmental Science"),
+    InterestCategory.HEALTHCARE: ("Public Health", "Medical Technology"),
+    InterestCategory.EDUCATION: ("Teaching", "Learning Technology"),
+    InterestCategory.SOCIAL: ("Community Service", "Public Policy"),
+    InterestCategory.ENGINEERING: ("Robotics", "Electronics", "Mechanical Design"),
+    InterestCategory.OTHER: ("Sports",),
+}
+
+
+async def seed_interests(session: AsyncSession) -> int:
+    """Insert missing topics in the startup transaction without changing existing links."""
+    known = {name.strip().casefold() for name in await session.scalars(select(Interest.name))}
+    rows = [
+        {
+            "id": uuid5(NAMESPACE_DNS, f"interest:{name.casefold()}"),
+            "name": name,
+            "category": category.value,
+        }
+        for category, names in INTEREST_TOPICS.items()
+        for name in names
+        if name.casefold() not in known
+    ]
+    if not rows:
+        return 0
+    stmt = (
+        insert_for(session)(Interest).values(rows).on_conflict_do_nothing().returning(Interest.id)
+    )
+    return len((await session.scalars(stmt)).all())
 
 
 async def seed_careers(session: AsyncSession, overwrite: bool = False) -> dict[str, Any]:

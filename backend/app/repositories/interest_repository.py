@@ -27,20 +27,16 @@ class InterestCatalogRepository(BaseRepository[Interest]):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def search(self, query: str, limit: int = 20) -> list[Interest]:
-        stmt = (
-            select(Interest)
-            .where(Interest.name.ilike(f"%{query}%"))
-            .order_by(Interest.name)
-            .limit(limit)
-        )
-        result = await self.session.execute(stmt)
-        return list(result.scalars().all())
-
-    async def get_by_category(self, category: str) -> list[Interest]:
-        stmt = select(Interest).where(Interest.category == category).order_by(Interest.name)
-        result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+    async def search(
+        self, query: str, limit: int = 20, *, category: str | None = None, offset: int = 0
+    ) -> list[Interest]:
+        stmt = select(Interest)
+        if query:
+            stmt = stmt.where(Interest.name.icontains(query, autoescape=True))
+        if category:
+            stmt = stmt.where(Interest.category == category)
+        stmt = stmt.order_by(Interest.name, Interest.id).offset(offset).limit(limit)
+        return list(await self._session.scalars(stmt))
 
 
 class UserInterestRepository(BaseRepository[UserInterest]):

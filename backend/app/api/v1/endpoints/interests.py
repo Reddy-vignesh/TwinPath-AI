@@ -34,15 +34,12 @@ def _get_service(session: AsyncSession = Depends(get_db)) -> TwinDataService:
 async def search_interests(
     q: str = Query("", max_length=100),
     category: str | None = None,
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     session: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     repo = InterestCatalogRepository(session)
-    if q:
-        interests = await repo.search(q)
-    elif category:
-        interests = await repo.get_by_category(category)
-    else:
-        interests = await repo.get_all()
+    interests = await repo.search(q.strip(), category=category, limit=limit, offset=offset)
     return success_response(
         data=[InterestRead.model_validate(i).model_dump(mode="json") for i in interests],
         message=f"Found {len(interests)} interests.",
