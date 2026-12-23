@@ -49,7 +49,6 @@ export default function Dashboard() {
       top_career_match: topMatch?.career?.title || 'Profile Incomplete - Awaiting Evidence',
       heuristic_ranking_score: `${matchScore}/100`,
       baseline_salary_inr_lpa: formatUsdAsInrLpa(topMatch?.career?.median_salary_usd),
-      baseline_salary_source_usd: topMatch?.career?.median_salary_usd ?? null,
       currency_conversion_note: USD_TO_INR_RATE.provenanceNote,
     };
 

@@ -210,7 +210,7 @@ class CDPClient:
         elif method == "Fetch.requestPaused":
             req_id = params["requestId"]
             url = params.get("request", {}).get("url", "")
-            if self.intercept_catalog_fail and "/skills/catalog" in url:
+            if self.intercept_catalog_fail and ("/skills/catalog" in url or "/api/v1/careers?" in url):
                 asyncio.create_task(
                     self.call(
                         "Fetch.fulfillRequest",
@@ -762,6 +762,56 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                 await click_sidebar(cdp, "Career Explorer", "/careers")
                 await cdp.wait_for("document.body.innerText.includes('LPA')", timeout=15.0, desc="Careers INR LPA")
                 careers_text = await cdp.eval("document.body.innerText")
+                await cdp.eval("document.querySelector('.theme-switch input').click()")
+                await cdp.wait_for("document.documentElement.dataset.theme === 'light' && getComputedStyle(document.querySelector('.app-layout')).backgroundImage === 'none'")
+                await cdp.wait_for("getComputedStyle(document.querySelector('.app-layout')).backgroundColor === 'rgb(241, 245, 249)'", desc="Light color transition settles")
+                record("Light theme shell", await cdp.eval("getComputedStyle(document.querySelector('.app-layout')).backgroundColor === 'rgb(241, 245, 249)'"), "Light surface visible")
+                await cdp.eval("document.querySelector('.theme-switch input').click()")
+                await cdp.eval("""(() => {
+                    const input = document.querySelector('input[placeholder^="Search roles"]');
+                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'NoRoleMatchesThis987654');
+                    input.dispatchEvent(new Event('input', {bubbles:true}));
+                })()""")
+                await cdp.wait_for("document.body.innerText.includes('No careers found')")
+                record("Empty search", "Software Engineer" not in await cdp.eval("document.body.innerText"), "No fallback careers")
+                cdp.intercept_catalog_fail = True
+                await cdp.call("Fetch.enable", {"patterns": [{"urlPattern": "*api/v1/careers*"}]})
+                await cdp.eval("""(() => {
+                    const input = document.querySelector('input[placeholder^="Search roles"]');
+                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '');
+                    input.dispatchEvent(new Event('input', {bubbles:true}));
+                })()""")
+                await cdp.wait_for("document.querySelector('[role=alert] button')?.innerText === 'Retry'")
+                record("Career outage", not await cdp.eval("document.querySelector('.card[role=button]')"), "No sample rows")
+                cdp.intercept_catalog_fail = False
+                await cdp.call("Fetch.disable")
+                await cdp.eval("document.querySelector('[role=alert] button').click()")
+                await cdp.wait_for("document.querySelectorAll('.card[role=button]').length === 20")
+                record("Career retry", True, "20 careers restored")
+                await cdp.eval("document.querySelector('.topbar .sidebar-toggle-btn').click()")
+                await cdp.wait_for("document.querySelector('.sidebar.collapsed')")
+                for width in (320, 390):
+                    await cdp.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": 720, "deviceScaleFactor": 1, "mobile": True})
+                    await asyncio.sleep(.35)
+                    await cdp.eval("document.querySelector('.topbar .sidebar-toggle-btn').click()")
+                    await cdp.wait_for("document.querySelector('.mobile-open button[title=Logout]')?.offsetWidth > 0", desc="Mobile logout visible")
+                    record(f"Mobile navigation {width}", await cdp.eval("document.querySelector('.mobile-open').innerText.includes('Career Explorer')"), "Labels and logout available")
+                    await cdp.eval("document.querySelector('.nav-backdrop').click()")
+                    await cdp.wait_for("!document.querySelector('.mobile-open')")
+                    dimensions = await cdp.eval("""(() => {
+                        const main = document.querySelector('main');
+                        return [main.scrollWidth, main.clientWidth, main.getBoundingClientRect().width, innerWidth];
+                    })()""")
+                    record(f"Career layout {width}", dimensions[0] <= dimensions[1] and dimensions[2] == dimensions[3] == width, str(dimensions))
+                    await cdp.eval("document.querySelector('.card[role=button]').focus()")
+                    await cdp.call("Input.dispatchKeyEvent", {"type":"keyDown","key":"Enter","code":"Enter"})
+                    await cdp.wait_for("document.querySelector('[role=dialog]')")
+                    record(f"Career dialog {width}", await cdp.eval("document.querySelector('[role=dialog]').offsetHeight === innerHeight && document.querySelector('[role=dialog]').scrollWidth <= innerWidth"), "Viewport overlay")
+                    await cdp.call("Input.dispatchKeyEvent", {"type":"keyDown","key":"Escape","code":"Escape"})
+                    await cdp.wait_for("document.activeElement.matches('.card[role=button]')")
+                await cdp.call("Emulation.clearDeviceMetricsOverride")
+                await cdp.eval("document.querySelector('.topbar .sidebar-toggle-btn').click()")
+                await cdp.wait_for("!document.querySelector('.sidebar.collapsed')")
                 await click_sidebar(cdp, "Salary Predictions", "/salary")
                 await cdp.wait_for("document.body.innerText.includes('LPA')", timeout=20.0, desc="Salary INR LPA")
                 await cdp.wait_for("document.querySelector('article') && document.body.innerText.includes('Illustrative USD conversion')", timeout=20.0, desc="Salary response rendered")
@@ -816,6 +866,28 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                     f"POST /api/v1/simulations -> HTTP {sim_evs[-1]['status']}; rendered NEW PATHS UNLOCKED + TOP PROJECTED ROLE + <Link to='/salary'>",
                 )
 
+                record("Ranked simulation results", "Rank " in sim_text and "Δ " in sim_text
+                       and await cdp.eval("document.querySelectorAll('ol[aria-label] li').length === 10"),
+                       "Ten careers with rank and similarity changes")
+                for operation, value in [("add_skill", "Docker"), ("remove_skill", "Python"),
+                                         ("change_goal", "Software Engineer")]:
+                    await cdp.eval("""(() => {
+                        const select = document.querySelector('select[aria-label="Simulation change"]');
+                        select.value = '%s';
+                        select.dispatchEvent(new Event('change', {bubbles:true}));
+                    })()""" % operation)
+                    await cdp.wait_for("!document.querySelector('ol[aria-label]')")
+                    await cdp.eval("""(() => {
+                        const input = document.querySelector('input[aria-label="Skill name"],input[aria-label="Primary career goal"]');
+                        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '%s');
+                        input.dispatchEvent(new Event('input', {bubbles:true}));
+                    })()""" % value)
+                    await cdp.wait_for("[...document.querySelectorAll('button')].some(b => b.innerText.includes('Simulate What-If Impact') && !b.disabled)")
+                    await cdp.eval("[...document.querySelectorAll('button')].find(b => b.innerText.includes('Simulate What-If Impact')).click()")
+                    await cdp.wait_for("document.querySelectorAll('ol[aria-label] li').length === 10", timeout=25, desc=operation)
+                    change = await cdp.eval("document.querySelector('[data-testid=simulated-change]').innerText")
+                    record(operation, value in change and ("/10" in change) == (operation == "add_skill"), "Correct scenario and proficiency")
+
                 # 12b. About Project modal CC BY 4.0 taxonomy attribution & browser alias search (?q=GCP)
                 await cdp.eval(
                     "[...document.querySelectorAll('button')].find(b => b.innerText.includes('About Project')).click()"
@@ -826,7 +898,10 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                     desc="O*NET 31.0 & ESCO v1.2.1 attribution in ProjectInfoModal",
                 )
                 modal_text = await cdp.eval("document.body.innerText")
-                await cdp.eval("document.querySelector('button[aria-label=\"Close modal\"]').click()")
+                record("About overlay", await cdp.eval("document.querySelector('[role=dialog]').offsetHeight === innerHeight"), "Full viewport")
+                record("About dialog focus", await cdp.eval("document.activeElement.matches('[role=dialog]')"), "Focus enters modal")
+                await cdp.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "Escape", "code": "Escape"})
+                await cdp.wait_for("!document.querySelector('[role=dialog]')", desc="Escape closes dialog")
                 await asyncio.sleep(0.2)
                 gcp_names = await cdp.eval(
                     "fetch('/api/v1/skills/catalog?q=GCP&limit=50').then(r => r.json()).then(d => (d.data || []).map(x => x.name))"

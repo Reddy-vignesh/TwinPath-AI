@@ -31,7 +31,7 @@ class SkillGapAnalyzer:
         registry = get_taxonomy_registry()
         career_title = str(career.get("title") or "")
         user_skill_map: dict[str, int] = {}
-        user_cat_map: dict[str, str] = {}
+        user_cat_map: dict[str, set[str]] = {}
         for skill in user_skills:
             raw_name = skill.get("name", "").strip()
             if not raw_name:
@@ -39,8 +39,10 @@ class SkillGapAnalyzer:
             canon_cf = registry.canonical_name(raw_name).casefold()
             prof = skill.get("proficiency_level", 0)
             user_skill_map[canon_cf] = max(user_skill_map.get(canon_cf, 0), min(10, max(0, prof)))
-            if skill.get("category") and canon_cf not in user_cat_map:
-                user_cat_map[canon_cf] = str(skill["category"])
+            if skill.get("category"):
+                user_cat_map.setdefault(canon_cf, set()).add(
+                    registry.resolve_category(raw_name, skill["category"])
+                )
 
         required = career.get("required_skills") or {}
         preferred = career.get("preferred_skills") or {}
@@ -59,8 +61,9 @@ class SkillGapAnalyzer:
                 skill_name, career_title, user_skill_map
             )
             canon_name = req_info["canonical"]
+            labels = user_cat_map.get(registry.canonical_name(skill_name).casefold())
             cat = registry.resolve_category(
-                canon_name, user_cat_map.get(registry.canonical_name(skill_name).casefold(), cat)
+                canon_name, registry.consensus_category(labels) if labels else cat
             )
             target_int = (
                 int(level_value)

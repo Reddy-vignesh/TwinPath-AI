@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
 
+import PageLoader from './components/PageLoader';
 import AppShell from './components/layout/AppShell';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -25,7 +26,7 @@ export default function App() {
   useEffect(() => {
     void refresh().catch(() => {}).finally(() => setReady(true));
   }, [refresh]);
-  if (!ready) return <div role="status">Checking your session...</div>;
+  if (!ready) return <div role="status"><PageLoader text="Checking your session..." /></div>;
 
   return (
     <BrowserRouter>

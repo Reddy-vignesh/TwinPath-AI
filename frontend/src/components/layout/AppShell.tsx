@@ -1,4 +1,3 @@
-// AppShell layout wrapper with PageLoader transition support
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
@@ -19,7 +18,8 @@ import { useAuthStore } from '../../stores/authStore';
 import TopBar from './TopBar';
 import FeedbackModal from '../FeedbackModal';
 import { LegalModal } from '../LegalModal';
-import PageLoader from '../PageLoader';
+
+import { useThemeStore } from '../../stores/themeStore';
 import mainBg from '../../assets/main-bg.jpg';
 
 interface AppShellProps {
@@ -37,6 +37,7 @@ const navItems = [
 ];
 
 export default function AppShell({ children }: AppShellProps) {
+  const light = useThemeStore(state => state.theme === 'light');
   const { logout, user } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
@@ -44,7 +45,7 @@ export default function AppShell({ children }: AppShellProps) {
   const [isLegalOpen, setIsLegalOpen] = useState(false);
 
   // Persistent sidebar collapse state
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+  const [desktopCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('twinpath_sidebar_collapsed');
       return saved ? JSON.parse(saved) : false;
@@ -53,7 +54,13 @@ export default function AppShell({ children }: AppShellProps) {
     }
   });
 
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const isSidebarCollapsed = desktopCollapsed && !mobileOpen;
   const toggleSidebar = () => {
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      setMobileOpen(open => !open);
+      return;
+    }
     setIsSidebarCollapsed((prev) => {
       const next = !prev;
       try {
@@ -62,20 +69,6 @@ export default function AppShell({ children }: AppShellProps) {
       return next;
     });
   };
-
-  const [isPageTransitioning, setIsPageTransitioning] = useState(false);
-  const prevPathRef = React.useRef(location.pathname);
-
-  React.useEffect(() => {
-    if (location.pathname !== prevPathRef.current) {
-      prevPathRef.current = location.pathname;
-      setIsPageTransitioning(true);
-      const timer = setTimeout(() => {
-        setIsPageTransitioning(false);
-      }, 1500);
-      return () => clearTimeout(timer);
-    }
-  }, [location.pathname]);
 
   const handleLogout = () => {
     logout();
@@ -86,17 +79,14 @@ export default function AppShell({ children }: AppShellProps) {
     <div 
       className="app-layout"
       style={{
-        backgroundImage: `url(${mainBg})`,
+        backgroundImage: light ? 'none' : `url(${mainBg})`,
         backgroundSize: 'cover',
         backgroundPosition: 'center center',
         backgroundRepeat: 'no-repeat',
         backgroundAttachment: 'fixed',
-        backgroundColor: '#061118'
+        backgroundColor: light ? '#f1f5f9' : '#061118'
       }}
     >
-      {/* Page Transition Star Loader */}
-      {isPageTransitioning && <PageLoader text="Syncing Digital Twin..." />}
-
       {/* Feedback Modal */}
       <FeedbackModal isOpen={isFeedbackOpen} onClose={() => setIsFeedbackOpen(false)} />
 
@@ -104,7 +94,8 @@ export default function AppShell({ children }: AppShellProps) {
       <LegalModal isOpen={isLegalOpen} onClose={() => setIsLegalOpen(false)} />
 
       {/* Linear-Grade Collapsible Sidebar */}
-      <aside className={`sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
+      {mobileOpen && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
+      <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''} ${isSidebarCollapsed ? 'collapsed' : ''}`}>
         {/* Brand Header */}
         <div style={{ 
           padding: isSidebarCollapsed ? '0.25rem 0 1.25rem 0' : '0.25rem 0.25rem 1.25rem 0.25rem', 
@@ -171,7 +162,7 @@ export default function AppShell({ children }: AppShellProps) {
                 key={item.path}
                 className={`sidebar-nav-btn ${isActive ? 'active' : ''}`}
                 title={item.label}
-                onClick={() => navigate(item.path)}
+                onClick={() => { setMobileOpen(false); navigate(item.path); }}
               >
                 <Icon size={18} style={{ flexShrink: 0 }} />
                 {!isSidebarCollapsed && (

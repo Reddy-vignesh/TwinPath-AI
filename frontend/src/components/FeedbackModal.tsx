@@ -1,3 +1,4 @@
+import { useDialog } from './useDialog';
 import { useState } from 'react';
 import { MessageSquarePlus, Star, Send, X, AlertCircle, CheckCircle2, Sparkles, Bug, Lightbulb } from 'lucide-react';
 import { apiClient } from '../api/client';
@@ -17,6 +18,7 @@ export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
+  const dialog = useDialog(isOpen, 'Feedback', onClose);
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -54,7 +56,7 @@ export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
   };
 
   return (
-    <div style={{
+    <div {...dialog} style={{
       position: 'fixed', inset: 0, zIndex: 9999,
       backgroundColor: 'rgba(0, 0, 0, 0.75)',
       backdropFilter: 'blur(8px)',

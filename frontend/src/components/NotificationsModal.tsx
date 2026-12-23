@@ -1,3 +1,4 @@
+import { useDialog } from './useDialog';
 import { useState, useEffect, useMemo } from 'react';
 import { Bell, X, CheckCheck, Trash2, Zap, TrendingUp, ShieldCheck, Sparkles, AlertCircle } from 'lucide-react';
 import { useProfileStore } from '../stores/profileStore';
@@ -74,16 +75,7 @@ export function NotificationsModal({ isOpen, onClose, onUnreadChange }: Notifica
     onUnreadChange?.(unread);
   }, [notifications, onUnreadChange]);
 
-  // Handle ESC key to close
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
+  const dialog = useDialog(isOpen, 'Notifications', onClose);
   if (!isOpen) return null;
 
   const markAllAsRead = () => {
@@ -114,7 +106,7 @@ export function NotificationsModal({ isOpen, onClose, onUnreadChange }: Notifica
   };
 
   return (
-    <div 
+    <div {...dialog}
       className="modal-overlay" 
       onClick={onClose}
       style={{ 

@@ -72,10 +72,16 @@ async def test_index_reuses_unchanged_catalog_and_removes_inactive(db_session, m
     await service.ensure_index_built(db_session)
     await service.ensure_index_built(db_session)
     assert calls == [1]
+    with monkeypatch.context() as patch:
+        from app.ml.taxonomy_registry import get_taxonomy_registry
+        patch.setattr(get_taxonomy_registry(), "version_hash", "changed")
+        await service.ensure_index_built(db_session)
+        await service.ensure_index_built(db_session)
+        assert calls == [1, 1]
     career.is_active = False
     await db_session.commit()
     await service.ensure_index_built(db_session)
-    assert calls == [1, 0]
+    assert calls == [1, 1, 0]
     assert service._global_engine.recommend({})["recommendations"] == []
 
 
@@ -123,3 +129,45 @@ def test_vector_metadata_roundtrip_and_mismatch_rejection(tmp_path):
     with pytest.raises(ValueError, match="do not match"):
         loaded.load(tmp_path)
     assert loaded.career_ids == engine.vector_store.career_ids
+
+
+def test_custom_category_permutations_match_gap_and_vector():
+    from itertools import permutations
+    from app.ml.feature_engineering import FeatureEngineer
+    from app.ml.skill_gap import SkillGapAnalyzer
+
+    encoder = FeatureEngineer()
+    for categories, expected in [(("other", "tool"), "tool"), (("cloud", "tool", "other"), "other")]:
+        for order in permutations(categories):
+            rows = [{"name": "Custom XYZ", "category": c, "proficiency_level": 2} for c in order]
+            single = [{**rows[0], "category": expected}]
+            np.testing.assert_array_equal(
+                encoder.build_vector({"skills": rows}), encoder.build_vector({"skills": single})
+            )
+            gap = SkillGapAnalyzer().analyze(rows, {"required_skills": {"Custom XYZ": 6}})
+            assert gap["gaps"][0]["category"] == expected
+
+
+def test_seed_vectors_and_roadmap_categories():
+    from app.ml.feature_engineering import FeatureEngineer, FEATURE_GROUP_RANGES
+    from app.ml.seed_skills import SKILL_SEED
+    from app.ml.learning_roadmap import LearningRoadmapGenerator, SKILL_TIME_ESTIMATES
+    from app.ml.taxonomy_registry import get_taxonomy_registry
+
+    encoder = FeatureEngineer()
+    registry = get_taxonomy_registry()
+    start, _ = FEATURE_GROUP_RANGES["skill"]
+    for name, category, _ in SKILL_SEED:
+        resolved = registry.resolve_category(name, category)
+        assert resolved != "other", name
+        if registry.composite_components(name) or registry.is_globally_flagged_non_skill(name):
+            continue
+        vector = encoder.build_vector({"skills": [{"name": name, "proficiency_level": 5}]})
+        assert vector[start + encoder.SKILL_CATEGORIES.index(resolved)] > 0, name
+    for category in encoder.SKILL_CATEGORIES:
+        for level, current in [("beginner", 0), ("intermediate", 3), ("advanced", 6)]:
+            item, = LearningRoadmapGenerator()._build_phase_skills(
+                [{"category": category, "gap": 4, "current_level": current}], 10
+            )
+            assert item["estimated_weeks"] == int(SKILL_TIME_ESTIMATES[category][level] * 0.8)
+            assert item["suggested_resources"], category

@@ -50,6 +50,7 @@ export default function SalaryPredictions() {
                   (Rate: 1 USD = ₹{USD_TO_INR_RATE.ratePerUsd}, {USD_TO_INR_RATE.date})
                 </span>
               </p>
+              {pred.data_quality === 0 && <p>Insufficient profile evidence for a personalized estimate.</p>}
               <p>Profile evidence coverage: {Math.round(pred.data_quality * 100)}%. Estimate accuracy has not been calibrated.</p>
             </>}
             <p style={{ color: 'var(--text-secondary)' }}>{pred.explanation}</p>

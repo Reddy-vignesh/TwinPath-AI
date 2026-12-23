@@ -90,6 +90,39 @@
   --transition-normal: 240ms var(--ease-spring);
 }
 
+@media (max-width: 680px) {
+  [role="dialog"] { overflow-y: auto; }
+  [role="dialog"] > div { max-width: 100%; max-height: 90dvh; overflow-y: auto; }
+}
+
+.nav-backdrop { display: none; }
+@media (max-width: 760px) {
+  .app-layout .sidebar { display: none; }
+  .app-layout .sidebar.mobile-open {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 201;
+    overflow-y: auto;
+  }
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, .45);
+    z-index: 200;
+  }
+  .app-layout .main-content { min-width: 0; }
+  .app-layout .content-area { padding: 1rem; }
+  .app-layout .topbar { padding: .5rem; gap: .25rem; }
+  .app-layout .topbar > div { gap: .3rem !important; }
+  .app-layout .topbar button[aria-label="About Project"] { padding: .4rem !important; }
+  .app-layout .content-area { overflow-wrap: anywhere; }
+  .topbar > div:first-child > div { display: none !important; }
+  .topbar .completion-label,
+  .topbar button[aria-label="About Project"] span { display: none; }
+}
+
 /* Base Styles */
 * {
   box-sizing: border-box;
@@ -113,8 +146,13 @@ body {
   background-image: none;
 }
 
+@keyframes icon-rotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .spin, .animate-spin { animation: icon-rotate 1s linear infinite; }
+}
+
 :root[data-theme="light"] body {
-  background-color: #0B0F17;
+  background-color: #f1f5f9;
   background-image: none;
 }
 

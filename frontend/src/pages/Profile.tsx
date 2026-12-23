@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom';
+import { useDialog } from '../components/useDialog';
 import { saveResumeSkills } from '../stores/resumeSkills';
 import { sessionEpoch } from '../stores/sessionState';
 import { useEffect, useState, useCallback, useRef } from 'react';
@@ -158,6 +160,7 @@ export default function Profile() {
 
   // Delete account modal states
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const deleteDialog = useDialog(showDeleteModal, 'Confirm account deletion', () => setShowDeleteModal(false));
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [deleteError, setDeleteError] = useState('');
 
@@ -1815,8 +1818,9 @@ export default function Profile() {
       </div>
 
       {/* Delete Confirmation Modal */}
-      {showDeleteModal && (
+      {showDeleteModal && createPortal(
         <div
+          {...deleteDialog}
           className="modal-overlay"
           onClick={() => setShowDeleteModal(false)}
           style={{
@@ -1872,7 +1876,7 @@ export default function Profile() {
               </button>
             </div>
           </div>
-        </div>
+        </div>, document.body
       )}
 
     </div>

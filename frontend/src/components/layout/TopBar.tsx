@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import { useProfileStore } from '../../stores/profileStore';
 import { useThemeStore } from '../../stores/themeStore';
@@ -56,6 +57,7 @@ export default function TopBar({ isSidebarCollapsed = false, onToggleSidebar }: 
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
         {/* About Project Button (Linear-Grade Action) */}
         <button 
+          aria-label="About Project"
           onClick={() => setIsInfoModalOpen(true)}
           className="btn btn-secondary"
           style={{
@@ -103,7 +105,7 @@ export default function TopBar({ isSidebarCollapsed = false, onToggleSidebar }: 
         >
           <Sparkles size={13} color={isComplete ? 'var(--success)' : 'var(--warning)'} />
           <span style={{ fontSize: '0.78125rem', fontWeight: 600, color: isComplete ? 'var(--success)' : 'var(--warning)' }}>
-            Completeness {Math.round(completeness * 100)}%
+            <span className="completion-label">Completeness </span>{Math.round(completeness * 100)}%
           </span>
         </div>
 
@@ -135,13 +137,14 @@ export default function TopBar({ isSidebarCollapsed = false, onToggleSidebar }: 
           )}
         </button>
 
-        {/* Modals */}
+        {createPortal(<>
         <ProjectInfoModal isOpen={isInfoModalOpen} onClose={() => setIsInfoModalOpen(false)} />
         <NotificationsModal 
           isOpen={isNotificationsOpen} 
           onClose={() => setIsNotificationsOpen(false)} 
-          onUnreadChange={setUnreadCount} 
+          onUnreadChange={setUnreadCount}
         />
+        </>, document.body)}
       </div>
     </header>
   );

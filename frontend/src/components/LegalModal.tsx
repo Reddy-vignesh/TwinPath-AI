@@ -1,3 +1,4 @@
+import { useDialog } from './useDialog';
 import React, { useState, useEffect } from 'react';
 import { X, Shield, FileText, Cookie, AlertTriangle, Mail } from 'lucide-react';
 
@@ -22,10 +23,11 @@ export const LegalModal: React.FC<LegalModalProps> = ({
     }
   }, [isOpen, initialTab]);
 
+  const dialog = useDialog(isOpen, 'Legal information', onClose);
   if (!isOpen) return null;
 
   return (
-    <div
+    <div {...dialog}
       style={{
         position: 'fixed',
         inset: 0,

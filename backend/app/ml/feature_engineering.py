@@ -208,6 +208,7 @@ class FeatureEngineer:
 
         registry = get_taxonomy_registry()
         canonical: dict[str, dict[str, Any]] = {}
+        categories: dict[str, set[str]] = {}
         for item in skills:
             skill = item.get("skill", item)
             raw_name = skill.get("name", "").strip()
@@ -215,6 +216,7 @@ class FeatureEngineer:
                 continue
             name = registry.canonical_name(raw_name).casefold()
             category = registry.resolve_category(name, skill.get("category"))
+            categories.setdefault(name, set()).add(category)
             row = {**item, "name": name, "category": category}
             if name not in canonical:
                 canonical[name] = row
@@ -222,6 +224,7 @@ class FeatureEngineer:
                 existing = canonical[name]
                 canonical[name] = {
                     **existing,
+                    "category": registry.consensus_category(categories[name]),
                     "proficiency_level": max(
                         existing.get("proficiency_level", 0) or 0,
                         row.get("proficiency_level", 0) or 0,

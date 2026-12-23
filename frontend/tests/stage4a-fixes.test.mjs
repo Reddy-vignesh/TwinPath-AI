@@ -156,6 +156,8 @@ test('Fix B: No component divides USD salary by 10000 or renders primary USD sal
   const salaryPredictions = readSrc('pages/SalaryPredictions.tsx');
   const dashboard = readSrc('pages/Dashboard.tsx');
 
+  assert.match(dashboard, /baseline_salary_inr_lpa:\s*formatUsdAsInrLpa/);
+  assert.doesNotMatch(dashboard, /salary\w*_usd\s*:/i, 'Report must only export INR salary values');
   assert.equal(careerExplorer.includes('/ 10000'), false, 'CareerExplorer still uses invalid / 10000 USD->INR math');
   assert.equal(recommendations.includes('/ 10000'), false, 'Recommendations still uses invalid / 10000 USD->INR math');
   assert.equal(

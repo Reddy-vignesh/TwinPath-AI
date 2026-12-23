@@ -151,7 +151,7 @@ function RecommendationCard({ rec, rank }: { rec: Recommendation; rank: number }
                 {formatUsdAsInrLpa(rec.career.median_salary_usd)}
               </div>
               <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'capitalize' }}>
-                Est. ({USD_TO_INR_RATE.date} FX) · {rec.career.market_demand || 'High'} Demand
+                Est. ({USD_TO_INR_RATE.date} FX) · {rec.career.market_demand ? rec.career.market_demand + ' Demand' : 'Demand unavailable'}
               </div>
             </div>
           ) : (

@@ -1,3 +1,4 @@
+import { useDialog } from './useDialog';
 import { useState } from 'react';
 import { Info, X, Sparkles, Cpu, ShieldCheck, Layers } from 'lucide-react';
 
@@ -7,10 +8,11 @@ interface ProjectInfoModalProps {
 }
 
 export function ProjectInfoModal({ isOpen, onClose }: ProjectInfoModalProps) {
+  const dialog = useDialog(isOpen, 'About Project', onClose);
   if (!isOpen) return null;
 
   return (
-    <div 
+    <div {...dialog}
       className="modal-overlay" 
       onClick={onClose}
       style={{ 

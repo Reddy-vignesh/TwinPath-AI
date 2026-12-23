@@ -68,6 +68,10 @@ RESOURCE_SUGGESTIONS: dict[str, list[dict[str, str]]] = {
         {"type": "docs", "name": "Industry standards & canonical reference texts"},
         {"type": "project", "name": "Applied domain case study or capstone"},
     ],
+    "other": [
+        {"type": "practice", "name": "Complete a beginner exercise and review it with a mentor"},
+        {"type": "project", "name": "Apply the skill in a small project and document the result"},
+    ],
     "tool": [
         {"type": "docs", "name": "Official tool documentation & quickstart guides"},
         {"type": "practice", "name": "Hands-on sandbox workflow exercises"},

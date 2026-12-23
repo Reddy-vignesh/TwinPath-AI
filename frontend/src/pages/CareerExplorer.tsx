@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import { useDialog } from '../components/useDialog';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, TrendingUp, Globe, X, ChevronRight, ArrowRight, Loader2 } from 'lucide-react';
 import { apiClient } from '../api/client';
@@ -51,12 +53,13 @@ function formatSalary(val: number | null) {
 }
 
 function CareerModal({ career, onClose }: { career: Career; onClose: () => void }) {
+  const dialog = useDialog(true, career.title, onClose);
   const navigate = useNavigate();
   const reqSkills = Object.keys(career.required_skills ?? {});
   const prefSkills = Object.keys(career.preferred_skills ?? {});
 
   return (
-    <div
+    <div {...dialog}
       style={{
         position: 'fixed', 
         inset: 0, 
@@ -130,7 +133,7 @@ function CareerModal({ career, onClose }: { career: Career; onClose: () => void 
         </div>
 
         {/* Metrics Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.75rem', marginBottom: '1.5rem' }}>
+        <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.75rem', marginBottom: '1.5rem' }}>
           <div style={{ background: 'var(--bg-elevated)', border: 'var(--micro-border)', borderRadius: 'var(--radius-md)', padding: '0.75rem 0.85rem' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.6875rem', fontWeight: 600, textTransform: 'uppercase', marginBottom: '0.2rem' }}>Median Salary</div>
             <div style={{ fontWeight: 700, color: 'var(--success)', fontSize: '1.15rem' }}>{formatSalary(career.median_salary_usd)}</div>
@@ -138,19 +141,19 @@ function CareerModal({ career, onClose }: { career: Career; onClose: () => void 
           <div style={{ background: 'var(--bg-elevated)', border: 'var(--micro-border)', borderRadius: 'var(--radius-md)', padding: '0.75rem 0.85rem' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.6875rem', fontWeight: 600, textTransform: 'uppercase', marginBottom: '0.2rem' }}>Growth Rate</div>
             <div style={{ fontWeight: 700, color: 'var(--accent-primary)', fontSize: '1.15rem' }}>
-              {career.growth_rate_percent ? `+${career.growth_rate_percent}%` : 'N/A'}
+              {career.growth_rate_percent != null ? `${career.growth_rate_percent > 0 ? '+' : ''}${career.growth_rate_percent}%` : 'N/A'}
             </div>
           </div>
           <div style={{ background: 'var(--bg-elevated)', border: 'var(--micro-border)', borderRadius: 'var(--radius-md)', padding: '0.75rem 0.85rem' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.6875rem', fontWeight: 600, textTransform: 'uppercase', marginBottom: '0.2rem' }}>Auto Risk</div>
             <div style={{ fontWeight: 700, color: career.automation_risk_percent && career.automation_risk_percent > 25 ? 'var(--error)' : 'var(--warning)', fontSize: '1.15rem' }}>
-              {career.automation_risk_percent ? `${career.automation_risk_percent}%` : 'Low'}
+              {career.automation_risk_percent != null ? `${career.automation_risk_percent}%` : 'N/A'}
             </div>
           </div>
           <div style={{ background: 'var(--bg-elevated)', border: 'var(--micro-border)', borderRadius: 'var(--radius-md)', padding: '0.75rem 0.85rem' }}>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.6875rem', fontWeight: 600, textTransform: 'uppercase', marginBottom: '0.2rem' }}>Experience</div>
             <div style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
-              {career.typical_experience_years ? `${career.typical_experience_years} yrs` : '0-2 yrs'}
+              {career.typical_experience_years != null ? `${career.typical_experience_years} yrs` : 'N/A'}
             </div>
           </div>
         </div>
@@ -216,161 +219,40 @@ function CareerModal({ career, onClose }: { career: Career; onClose: () => void 
   );
 }
 
-const FALLBACK_CAREERS: Career[] = [
-  {
-    id: 'c1',
-    title: 'Machine Learning Engineer',
-    category: 'data_science',
-    short_description: 'Designs and builds production AI/ML models, neural pipelines, and scalable inference infrastructure.',
-    description: 'Specializes in training, fine-tuning, and deploying machine learning models to production systems.',
-    median_salary_usd: 150000,
-    salary_range_low: 110000,
-    salary_range_high: 220000,
-    market_demand: 'high',
-    growth_rate_percent: 24.5,
-    automation_risk_percent: 8.2,
-    required_skills: { Python: 9, PyTorch: 8, 'Machine Learning': 9, SQL: 7 },
-    preferred_skills: { Docker: 8, Kubernetes: 7, MLOps: 8 },
-    required_education: "Bachelor's / Master's",
-    typical_experience_years: 2,
-  },
-  {
-    id: 'c2',
-    title: 'Full Stack Software Engineer',
-    category: 'software_engineering',
-    short_description: 'Architects modern web applications from frontend interfaces to backend distributed microservices.',
-    description: 'Builds responsive user interfaces, REST/GraphQL APIs, and manages relational database architectures.',
-    median_salary_usd: 135000,
-    salary_range_low: 95000,
-    salary_range_high: 190000,
-    market_demand: 'high',
-    growth_rate_percent: 18.0,
-    automation_risk_percent: 12.0,
-    required_skills: { React: 8, TypeScript: 8, 'Node.js': 8, SQL: 7 },
-    preferred_skills: { Docker: 7, AWS: 7, Nextjs: 8 },
-    required_education: "Bachelor's Degree",
-    typical_experience_years: 2,
-  },
-  {
-    id: 'c3',
-    title: 'Cloud & DevOps Architect',
-    category: 'software_engineering',
-    short_description: 'Designs resilient cloud infrastructure, automated CI/CD pipelines, and zero-downtime deployments.',
-    description: 'Automates cloud infrastructure with Terraform, orchestrates Kubernetes clusters, and guarantees system availability.',
-    median_salary_usd: 160000,
-    salary_range_low: 120000,
-    salary_range_high: 230000,
-    market_demand: 'high',
-    growth_rate_percent: 21.0,
-    automation_risk_percent: 6.5,
-    required_skills: { AWS: 9, Docker: 9, Kubernetes: 8, 'CI/CD': 9 },
-    preferred_skills: { Terraform: 8, Linux: 9, Python: 7 },
-    required_education: "Bachelor's Degree",
-    typical_experience_years: 3,
-  },
-  {
-    id: 'c4',
-    title: 'Data Scientist & AI Analyst',
-    category: 'data_science',
-    short_description: 'Extracts strategic business insights from large-scale structured and unstructured data assets.',
-    description: 'Builds predictive analytics pipelines, runs statistical hypothesis testing, and creates visual intelligence dashboards.',
-    median_salary_usd: 140000,
-    salary_range_low: 100000,
-    salary_range_high: 195000,
-    market_demand: 'high',
-    growth_rate_percent: 22.0,
-    automation_risk_percent: 10.5,
-    required_skills: { Python: 9, Pandas: 9, SQL: 9, Statistics: 8 },
-    preferred_skills: { Tableau: 8, 'A/B Testing': 8, ScikitLearn: 8 },
-    required_education: "Bachelor's / Master's",
-    typical_experience_years: 2,
-  },
-  {
-    id: 'c5',
-    title: 'Technical Product Manager',
-    category: 'product_management',
-    short_description: 'Bridges engineering, design, and executive business strategy to deliver high-impact tech products.',
-    description: 'Defines product roadmaps, prioritizes feature backlogs, and aligns cross-functional engineering teams.',
-    median_salary_usd: 155000,
-    salary_range_low: 115000,
-    salary_range_high: 210000,
-    market_demand: 'medium',
-    growth_rate_percent: 14.5,
-    automation_risk_percent: 9.0,
-    required_skills: { 'Product Management': 9, 'Agile / Scrum': 8, Communication: 9 },
-    preferred_skills: { 'System Design': 7, 'Data Analysis': 8 },
-    required_education: "Bachelor's / MBA",
-    typical_experience_years: 3,
-  },
-  {
-    id: 'c6',
-    title: 'Cybersecurity Systems Analyst',
-    category: 'software_engineering',
-    short_description: 'Secures networks, endpoints, and cloud workloads against advanced persistent threats.',
-    description: 'Implements zero-trust security postures, conducts vulnerability audits, and responds to active incident vectors.',
-    median_salary_usd: 145000,
-    salary_range_low: 105000,
-    salary_range_high: 200000,
-    market_demand: 'high',
-    growth_rate_percent: 28.0,
-    automation_risk_percent: 4.8,
-    required_skills: { Cybersecurity: 9, 'Network Security': 8, Linux: 8 },
-    preferred_skills: { Cryptography: 7, 'Ethical Hacking': 8 },
-    required_education: "Bachelor's Degree",
-    typical_experience_years: 2,
-  }
-];
-
 export default function CareerExplorer() {
-  const [careers, setCareers] = useState<Career[]>(FALLBACK_CAREERS);
-  const [isLoading, setIsLoading] = useState(false);
+  const [careers, setCareers] = useState<Career[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
   const [selectedCareer, setSelectedCareer] = useState<Career | null>(null);
 
-  const loadCareers = useCallback(async (q: string, category: string) => {
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     setIsLoading(true);
-    try {
+    setFailed(false);
+    const timer = setTimeout(async () => {
       const params: Record<string, string> = { limit: '50' };
-      if (q) params.q = q;
-      if (category !== 'All') params.category = category;
-      const response = await apiClient.get('/careers', { params });
-      const data = response.data.data ?? [];
-      if (data.length > 0) {
-        setCareers(data);
-      } else {
-        // Fallback filter
-        const filtered = FALLBACK_CAREERS.filter(c => {
-          if (category !== 'All' && c.category.toLowerCase() !== category.toLowerCase()) return false;
-          if (q && !c.title.toLowerCase().includes(q.toLowerCase()) && !(c.short_description || '').toLowerCase().includes(q.toLowerCase())) return false;
-          return true;
-        });
-        setCareers(filtered);
+      if (searchQuery.trim()) params.q = searchQuery.trim();
+      if (activeCategory !== 'All') params.category = activeCategory;
+      try {
+        const response = await apiClient.get('/careers', { params, signal });
+        if (!Array.isArray(response.data.data)) throw new Error('Invalid catalog');
+        if (!signal.aborted) setCareers(response.data.data);
+      } catch {
+        if (!signal.aborted) setFailed(true);
+      } finally {
+        if (!signal.aborted) setIsLoading(false);
       }
-    } catch (err) {
-      console.error('Failed to load careers, using fallback seed', err);
-      const filtered = FALLBACK_CAREERS.filter(c => {
-        if (category !== 'All' && c.category.toLowerCase() !== category.toLowerCase()) return false;
-        if (q && !c.title.toLowerCase().includes(q.toLowerCase())) return false;
-        return true;
-      });
-      setCareers(filtered);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadCareers('', 'All');
-  }, [loadCareers]);
-
-  // Debounced search
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      loadCareers(searchQuery, activeCategory);
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [searchQuery, activeCategory, loadCareers]);
+    }, searchQuery ? 350 : 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, activeCategory, retry]);
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
@@ -393,6 +275,7 @@ export default function CareerExplorer() {
             className="input-field"
             style={{ paddingLeft: '40px', fontSize: '0.875rem' }}
             value={searchQuery}
+            maxLength={100}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search roles: Machine Learning Engineer, Solution Architect, Product Lead..."
           />
@@ -428,19 +311,34 @@ export default function CareerExplorer() {
           <Loader2 size={32} className="animate-spin" color="var(--accent-primary)" />
           <span style={{ fontSize: '0.875rem' }}>Querying career taxonomy database...</span>
         </div>
+      ) : failed ? (
+        <div role="alert" className="card">
+          Career data could not be loaded. <button className="btn" onClick={() => setRetry(n => n + 1)}>Retry</button>
+        </div>
       ) : careers.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: '4rem 2rem', color: 'var(--text-muted)' }}>
           <Globe size={40} style={{ opacity: 0.3, marginBottom: '0.85rem' }} />
           <p style={{ margin: 0, fontSize: '0.875rem' }}>No careers found matching your query filter.</p>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: '1rem' }}>
           {careers.map(career => (
             <div
               key={career.id}
+              role="button"
+              tabIndex={0}
+              aria-label={career.title}
+              onKeyDown={event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setSelectedCareer(career);
+                }
+              }}
               className="card"
               style={{ 
-                cursor: 'pointer', 
+                cursor: 'pointer',
+                overflowWrap: 'anywhere',
+                minWidth: 0,
                 padding: '1.25rem',
                 position: 'relative',
                 display: 'flex',
@@ -450,7 +348,7 @@ export default function CareerExplorer() {
               onClick={() => setSelectedCareer(career)}
             >
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.5rem' }}>
                   <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
                     {career.title}
                   </h3>
@@ -497,10 +395,10 @@ export default function CareerExplorer() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', color: 'var(--success)', fontSize: '0.8125rem', fontWeight: 600 }}>
                     <span>{formatUsdRangeAsInrLpa(career.salary_range_low, career.salary_range_high, { unavailableText: 'Salary unavailable' })}</span>
                   </div>
-                  {career.growth_rate_percent !== null && (
+                  {career.growth_rate_percent != null && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', color: 'var(--accent-primary)', fontSize: '0.8125rem', fontWeight: 600 }}>
                       <TrendingUp size={13} />
-                      <span>+{career.growth_rate_percent}%</span>
+                      <span>{career.growth_rate_percent > 0 ? '+' : ''}{career.growth_rate_percent}%</span>
                     </div>
                   )}
                 </div>
@@ -516,8 +414,8 @@ export default function CareerExplorer() {
       )}
 
       {/* Career Detail Modal */}
-      {selectedCareer && (
-        <CareerModal career={selectedCareer} onClose={() => setSelectedCareer(null)} />
+      {selectedCareer && createPortal(
+        <CareerModal career={selectedCareer} onClose={() => setSelectedCareer(null)} />, document.body
       )}
     </div>
   );

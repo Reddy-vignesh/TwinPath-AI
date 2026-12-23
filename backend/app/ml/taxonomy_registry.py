@@ -773,6 +773,12 @@ class TaxonomyRegistry:
             return mapped
         return SkillCategory.OTHER.value
 
+    @staticmethod
+    def consensus_category(categories: set[str]) -> str:
+        """Prefer one known category. Conflicting custom labels remain unclassified."""
+        known = categories - {SkillCategory.OTHER.value}
+        return next(iter(known)) if len(known) == 1 else SkillCategory.OTHER.value
+
     def resolve_career_requirement(self, career_title: str, req_name: str) -> dict[str, Any]:
         c_cf = (career_title or "").strip().casefold()
         r_cf = (req_name or "").strip().casefold()
