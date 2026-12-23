@@ -639,6 +639,48 @@ def extract_education_entries(text: str) -> list[dict[str, Any]]:
     return entries
 
 
+_PHONE_SEPARATORS = str.maketrans(
+    {"\u00a0": " ", "\u202f": " ", "\u2009": " ", "\u2010": "-", "\u2011": "-", "\u2013": "-"}
+)
+_PHONE_LABEL = re.compile(
+    r"\b(?:phone|mobile|cell|tel(?:ephone)?|contact|whatsapp)"
+    r"(?:\s+(?:number|no\.?))?\s*[:\uff1a#-]?\s*$",
+    re.IGNORECASE,
+)
+_ID_LABEL = re.compile(
+    r"\b(?:id|roll|registration|reg|enrollment|enrolment|passport|invoice|order|account|aadhaar)"
+    r"(?:\s*(?:id|number|no\.?))?\s*[:\uff1a#-]?\s*$",
+    re.IGNORECASE,
+)
+_PHONE_CANDIDATE = re.compile(
+    r"(?:(?<![\w@+/])|(?<=[\u4e00-\u9fff])(?=1[3-9]\d{9}))(?<!\d[-.])(?:"
+    r"(?:\+?86[-. \t]?)?1[3-9]\d[- \t]\d{4}[- \t]?\d{4}"
+    r"|\+86[-. \t]?1[3-9]\d{9}"
+    r"|\+44[- \t]?7\d{3}[- \t]\d{6}"
+    r"|" + _PHONE_RE.pattern + r")(?![\w@]|[-.]\d)"
+)
+
+
+def _extract_phone(text: str) -> str | None:
+    """Prefer explicit contact labels without joining numbers across lines."""
+    fallback = None
+    for line in text.translate(_PHONE_SEPARATORS).splitlines():
+        if not any(c.isdigit() for c in line):
+            continue
+        line = _URL_RE.sub(" ", line)
+        if "@" in line:
+            line = _EMAIL_RE.sub(" ", line)
+        for match in _PHONE_CANDIDATE.finditer(line):
+            before = line[max(0, match.start() - 64) : match.start()]
+            if _ID_LABEL.search(before):
+                continue
+            if _PHONE_LABEL.search(before):
+                return match.group()
+            if fallback is None:
+                fallback = match.group()
+    return fallback
+
+
 def extract_profile_fields(
     text: str,
     pdf_links: list[str],
@@ -650,8 +692,7 @@ def extract_profile_fields(
     email_match = _EMAIL_RE.search(text)
     extracted_email = email_match.group(0) if email_match else None
 
-    phone_match = _PHONE_RE.search(text)
-    extracted_phone = phone_match.group(0) if phone_match else None
+    extracted_phone = _extract_phone(text)
 
     extracted_first_name: str | None = None
     extracted_last_name: str | None = None
