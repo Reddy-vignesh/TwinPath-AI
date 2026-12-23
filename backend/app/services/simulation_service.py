@@ -142,10 +142,7 @@ class SimulationService:
         available = [p for p in predictions if p["confidence"] != "unavailable"]
         if available:
             highest = max(available, key=lambda x: x["predicted_salary_mid"])
-            summary = (
-                f"Highest illustrative estimate: {highest['career_title']} "
-                f"(${highest['predicted_salary_mid']:,} USD/year; uncalibrated)"
-            )
+            summary = f"Highest illustrative estimate: {highest['career_title']} " "(uncalibrated)"
         else:
             highest = {"career_title": "N/A"}
             summary = "No salary predictions available."
@@ -176,7 +173,7 @@ class SimulationService:
         careers = await self._get_careers_by_ids(career_ids)
         user_skills = self._extract_skill_info(profile_data)
 
-        student_vector = self.engine.feature_engineer.build_vector(profile_data)
+        student_vector = self.engine.feature_engineer.build_match_vector(profile_data)
         comparisons = []
         for career in careers:
             # Skill gap

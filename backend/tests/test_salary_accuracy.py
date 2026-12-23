@@ -52,9 +52,14 @@ async def test_default_and_explicit_salary_use_same_active_catalog(db_session, m
     await db_session.commit()
     service = SimulationService(db_session)
     monkeypatch.setattr(service.rec_service, "_load_twin_data", AsyncMock(return_value={}))
+    assert (await service.predict_salary(uuid.uuid4()))["predictions"] == []
+    assert (await service.predict_salary(uuid.uuid4(), [str(career.id)]))["predictions"]
+    profile = {"profile": {"highest_degree": "bachelor"}}
+    monkeypatch.setattr(service.rec_service, "_load_twin_data", AsyncMock(return_value=profile))
     default = await service.predict_salary(uuid.uuid4())
     explicit = await service.predict_salary(uuid.uuid4(), [str(career.id)])
     assert default == explicit
+    assert "USD" not in default["summary"] and "$" not in default["summary"]
     assert default["predictions"][0]["career_id"] == str(career.id)
     SalaryPredictionResult.model_validate(default["predictions"][0])
     for ids in [[str(career.id), str(uuid.uuid4())], [career.title]]:

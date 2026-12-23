@@ -99,6 +99,26 @@ class FeatureEngineer:
         "doctorate": 1.0,
     }
 
+    def build_match_vector(self, data: dict[str, Any]) -> np.ndarray:
+        """Normalize only fields also supplied by the career encoder.
+
+        Keep build_vector for diagnostics and simulation deltas. Profile-only
+        evidence must not change the denominator of career cosine similarity.
+        """
+        profile = data.get("profile") or {}
+        shared = (
+            "highest_degree",
+            "career_goal_primary",
+            "preferred_industry",
+            "preferred_work_style",
+        )
+        return self.build_vector(
+            {
+                "profile": {key: str(profile.get(key) or "").strip() for key in shared},
+                "skills": data.get("skills", []),
+            }
+        )
+
     def build_vector(self, profile_data: dict[str, Any]) -> np.ndarray:
         """
         Build the full 216D feature vector from profile data.
@@ -356,7 +376,7 @@ class FeatureEngineer:
 
         work_style = (profile.get("preferred_work_style") or "").lower()
         style_map = {"remote": 0.2, "hybrid": 0.5, "onsite": 0.8, "on-site": 0.8}
-        vector[start + 14] = style_map.get(work_style, 0.5)
+        vector[start + 14] = style_map.get(work_style.strip(), 0.0)
 
     def _encode_projects(self, vector: np.ndarray, projects: list[dict[str, Any]]) -> None:
         """

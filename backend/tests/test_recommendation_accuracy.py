@@ -171,3 +171,23 @@ def test_seed_vectors_and_roadmap_categories():
             )
             assert item["estimated_weeks"] == int(SKILL_TIME_ESTIMATES[category][level] * 0.8)
             assert item["suggested_resources"], category
+
+
+def test_no_affinity_without_comparable_evidence():
+    engine = RecommendationEngine()
+    engine.build_career_index([{"title": "Developer", "work_environment": "hybrid"}])
+    for data in ({}, {"profile": {"preferred_work_style": "unknown"}}):
+        assert not engine.feature_engineer.build_vector(data).any()
+        assert engine.recommend(data)["recommendations"] == []
+    assert engine.recommend({"profile": {"preferred_work_style": "hybrid"}})["recommendations"]
+
+
+def test_extra_profile_only_features_do_not_dilute_matching():
+    engine = RecommendationEngine()
+    engine.build_career_index([{"title": "Developer", "required_skills": {"Python": 7}}])
+    base = {"skills": [{"name": "Python", "proficiency_level": 7}]}
+    more = dict(base, academics=[{"is_current": True}], projects=[{"title": "Demo"}],
+                interests=[{"category": "technology", "intensity_level": 9}])
+    assert not np.array_equal(engine.feature_engineer.build_vector(base),
+                              engine.feature_engineer.build_vector(more))
+    assert engine.recommend(base)["recommendations"] == engine.recommend(more)["recommendations"]

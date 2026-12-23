@@ -27,7 +27,10 @@ MAX_URI_LEN = 2048
 
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}")
 _URL_RE = re.compile(r"(?<![\w@=:/?&.%-])https?://[^\s<>\"']+", re.IGNORECASE)
-_PHONE_RE = re.compile(r"(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}")
+_PHONE_RE = re.compile(
+    r"(?<!\d)(?:(?:\+?91[-. \t]?)?[6-9]\d{4}[-. \t]\d{5}"
+    r"|(?:\+?\d{1,3}[-. \t]?)?\(?\d{3}\)?[-. \t]?\d{3}[-. \t]?\d{4})(?!\d)"
+)
 _GITHUB_RE = re.compile(
     r"(?:https?://)?(?:www\.)?github\.com/([a-zA-Z0-9][a-zA-Z0-9_\-]{0,38})(?:[/?#]|$)",
     re.IGNORECASE,

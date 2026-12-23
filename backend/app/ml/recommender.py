@@ -63,7 +63,7 @@ class RecommendationEngine:
             Dict with recommendations, vector metadata, and diagnostics.
         """
         # Step 1: Build feature vector
-        student_vector = self.feature_engineer.build_vector(profile_data)
+        student_vector = self.feature_engineer.build_match_vector(profile_data)
 
         logger.info(
             "Feature vector built",
@@ -73,7 +73,9 @@ class RecommendationEngine:
         )
 
         # Step 2: FAISS similarity search
-        if not self.vector_store.is_loaded:
+        if not student_vector.any():
+            raw_results: list[dict[str, Any]] = []
+        elif not self.vector_store.is_loaded:
             logger.warning("Vector store not loaded, using empty results")
             raw_results = []
         else:
@@ -227,7 +229,7 @@ class RecommendationEngine:
                 cat = req.get("category") or registry.resolve_category(canon)
                 prev = expanded.get(cf, (cat, 0))[1]
                 expanded[cf] = (cat, max(prev, lvl))
-        return self.feature_engineer.build_vector(
+        return self.feature_engineer.build_match_vector(
             {
                 "profile": {
                     "highest_degree": career.get("required_education"),

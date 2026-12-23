@@ -102,3 +102,12 @@ async def test_profile_roundtrip_duplicate_skills_export_and_erase(client):
     assert (await client.get("/api/v1/profiles", headers=headers)).status_code == 404
     export = await client.get("/api/v1/profiles/export-data", headers=headers)
     assert export.status_code == 200 and export.json()["data"]["student_profile"] is None
+
+
+def test_indian_phone_grouping_and_boundaries():
+    from app.services.resume_parser import extract_profile_fields
+
+    for phone in ("+91 90000 11111", "+91-98765-43210", "90000 11111", "415-555-0123"):
+        assert extract_profile_fields("Phone: " + phone, [])[0]["phone"] == phone
+    for text in ("90000\\n11111", "1234567890123456"):
+        assert extract_profile_fields(text, [])[0]["phone"] is None
