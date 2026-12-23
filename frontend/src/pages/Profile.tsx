@@ -11,8 +11,9 @@ import {
   User, GraduationCap, Target, Wrench, Save, Plus, Trash2,
   Search, CheckCircle, ChevronDown, ChevronUp, Loader2,
   Globe, Code2, HelpCircle, CheckCheck, AlertCircle,
-  Download, ShieldCheck
+  Download, ShieldCheck, Heart
 } from 'lucide-react';
+import { InterestEditor } from '../components/profile/InterestEditor';
 import { CyberResumeUpload } from '../components/profile/CyberResumeUpload';
 
 function Section({ title, icon, children, badge }: { title: string; icon: React.ReactNode; children: React.ReactNode; badge?: string }) {
@@ -122,6 +123,8 @@ export default function Profile() {
     fetchProfile, updateProfile, fetchSkills,
     fetchFullSkillCatalog, searchSkillCatalog, updateSkillProficiency,
   } = useProfileStore();
+
+  const [interestScore, setInterestScore] = useState<{ profile: typeof profile; score: number }>();
 
   // User identity names
   const [firstName, setFirstName] = useState('');
@@ -629,7 +632,8 @@ export default function Profile() {
     }
   };
 
-  const completeness = profile?.twin_completeness_score || 0;
+  const completeness = interestScore && interestScore.profile === profile
+    ? interestScore.score : profile?.twin_completeness_score ?? 0;
   const isComplete = completeness >= 0.8;
 
   if (isLoading && !profile) {
@@ -1700,6 +1704,14 @@ export default function Profile() {
               </div>
             ))}
           </div>
+        )}
+      </Section>
+
+      <Section title="5. Domain Interests" icon={<Heart size={18} color="var(--accent-primary)" />}>
+        {profile ? (
+          <InterestEditor key={profile.id} onScore={score => setInterestScore({ profile, score })} />
+        ) : (
+          <p>{isLoading ? 'Loading profile…' : 'Save your profile before adding interests.'}</p>
         )}
       </Section>
 

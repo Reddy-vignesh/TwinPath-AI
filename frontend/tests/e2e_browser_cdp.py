@@ -336,7 +336,7 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
         be_env["DATABASE_URL"] = f"sqlite+aiosqlite:///{db_path.as_posix()}"
         be_env["JWT_SECRET_KEY"] = "stage4a-browser-e2e-ephemeral-secret-32chars"
         be_env["CORS_ORIGINS"] = f"http://127.0.0.1:{fe_port},http://localhost:{fe_port}"
-        be_env["RATE_LIMIT_ENABLED"] = "false"
+        be_env["RATE_LIMIT_REQUESTS_PER_MINUTE"] = "60"
 
         mig = subprocess.run(
             [str(python_exe), "-m", "alembic", "upgrade", "head"],
@@ -637,6 +637,46 @@ async def run_all(repo_root: Path, python_exe: Path, chrome_exe: Path) -> dict[s
                     bool(del_evs) and del_evs[-1]["status"] == 200 and cust_cnt == 0,
                     f"DELETE -> HTTP {del_evs[-1]['status']}; SQLite DB remaining count={cust_cnt}",
                 )
+
+                # The two guest journeys share one local IP. Let the first burst expire
+                # before running the remaining scenarios with the normal request limit.
+                await asyncio.sleep(61)
+                # Exercise the profile link, never delete or modify the shared topic.
+                picker = """document.querySelector('[aria-label="Choose an interest"]')"""
+                level = """document.querySelector('[aria-label="Interest level for Robotics"]')"""
+                ready = """document.querySelector('fieldset[aria-label="Domain interests"]:enabled')"""
+                await cdp.wait_for(picker, desc="Interest catalog loaded")
+
+                def robotics_level():
+                    with sqlite3.connect(db_path) as db:
+                        return db.execute(
+                            "SELECT ui.intensity_level FROM user_interests ui JOIN interests i "
+                            "ON i.id = ui.interest_id WHERE i.name = 'Robotics'"
+                        ).fetchall()
+
+                await cdp.eval(f"""(() => {{
+                    const select = {picker};
+                    select.value = Array.from(select.options).find(o => o.text === 'Robotics').value;
+                    select.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                }})()""")
+                await cdp.eval(f"{ready}.querySelector('button').click()")
+                await cdp.wait_for(f"{ready} && {level}", desc="Robotics saved")
+                record("Interest added", robotics_level() == [(5,)] and await cdp.eval(
+                    f"!Array.from({picker}.options).some(o => o.text === 'Robotics')"
+                ), "Saved once and removed from choices")
+                await cdp.eval(f"""(() => {{
+                    const select = {level};
+                    select.value = '10';
+                    select.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                }})()""")
+                await cdp.wait_for(f"{ready} && {level}?.value === '10'", desc="Interest updated")
+                record("Interest updated", robotics_level() == [(10,)], "Intensity persisted")
+                await cdp.eval("""document.querySelector('[aria-label="Remove interest Robotics"]').click()""")
+                await cdp.wait_for(
+                    f"{ready} && !{level} && Array.from({picker}.options).some(o => o.text === 'Robotics')",
+                    desc="Robotics available again",
+                )
+                record("Interest removed", robotics_level() == [], "Shared topic still available")
 
                 # 9. PDF resume upload & review-gated skill save (SQL)
                 doc_root = (await cdp.call("DOM.getDocument", {"depth": -1}))["root"]["nodeId"]
