@@ -118,21 +118,6 @@ FEATURE_GROUP_RANGES: dict[str, tuple[int, int]] = {
 
 
 # ====================================================================
-# Recommendation Weights
-# ====================================================================
-
-RECOMMENDATION_WEIGHTS: dict[str, float] = {
-    "skills": 0.40,
-    "interests": 0.25,
-    "academic_performance": 0.15,
-    "projects_certifications": 0.10,
-    "psychometric_alignment": 0.10,
-}
-
-assert abs(sum(RECOMMENDATION_WEIGHTS.values()) - 1.0) < 1e-9, "Weights must sum to 1.0"
-
-
-# ====================================================================
 # Enums
 # ====================================================================
 

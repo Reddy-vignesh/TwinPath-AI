@@ -54,12 +54,6 @@ class SalaryPredictor:
         "doctorate": 1.30,
     }
 
-    DEMAND_MULTIPLIERS: ClassVar = {
-        "high": 1.10,
-        "medium": 1.00,
-        "low": 0.90,
-    }
-
     def predict(
         self,
         profile_data: dict[str, Any],

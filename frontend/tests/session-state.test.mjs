@@ -84,3 +84,44 @@ test('resume batch stops after account change during an in-flight write', async 
   assert.equal(await pending, null);
   assert.deepEqual(requests, ['a']);
 });
+
+
+test('concurrent 401s rotate once, replay once and reject stale responses', async () => {
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { removeItem() {} } });
+  try {
+    const { useAuthStore } = await store('../src/stores/authStore.ts');
+    globalThis.__auth = useAuthStore;
+    const authURL = moduleURL('export const useAuthStore = globalThis.__auth;');
+    const { apiClient } = await import(moduleURL(compile('../src/api/client.ts')
+      .replace('import.meta.env.VITE_API_URL', 'null')
+      .replace("'../stores/sessionState'", JSON.stringify(sessionURL))
+      .replace("'../stores/authStore'", JSON.stringify(authURL))
+      .replace("'axios'", JSON.stringify(pathToFileURL(require.resolve('axios')).href))));
+    useAuthStore.getState().setCredentials({ id: 'first' }, 'initial');
+    const rotation = deferred();
+    let refreshes = 0;
+    client.post = () => { refreshes++; return rotation.promise; };
+    let requests = 0;
+    apiClient.defaults.adapter = async config => {
+      requests++;
+      if (config.headers.Authorization === 'Bearer initial') throw { config, response: { status: 401 } };
+      return { config, status: 200, data: config.headers.Authorization };
+    };
+    const pending = Promise.all([apiClient.get('/profiles'), apiClient.get('/skills')]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(refreshes, 1);
+    rotation.resolve({ data: { data: { access_token: 'new', user: { id: 'first' } } } });
+    assert.deepEqual((await pending).map(r => r.data), ['Bearer new', 'Bearer new']);
+    assert.equal(requests, 4);
+    apiClient.defaults.adapter = async config => {
+      useAuthStore.getState().setCredentials({ id: 'second' }, 'second');
+      return { config, status: 200, data: 'obsolete' };
+    };
+    await assert.rejects(apiClient.get('/profiles'), /Session changed/);
+  } finally {
+    delete globalThis.__auth;
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
+    else delete globalThis.localStorage;
+  }
+});

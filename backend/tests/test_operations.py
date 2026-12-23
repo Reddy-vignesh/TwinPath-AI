@@ -1,6 +1,7 @@
 import gzip
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 from unittest.mock import AsyncMock
 
 import pytest
@@ -27,7 +28,7 @@ def test_backup_uses_configured_database_and_can_restore(tmp_path, monkeypatch):
     source = tmp_path / "selected.db"
     other = tmp_path / "decisiontwin.db"
     for path, value in [(source, 42), (other, 99)]:
-        with sqlite3.connect(path) as connection:
+        with closing(sqlite3.connect(path)) as connection, connection:
             connection.execute("CREATE TABLE sample (value INTEGER)")
             connection.execute("INSERT INTO sample VALUES (?)", (value,))
     monkeypatch.setattr(get_settings(), "database_url", "sqlite+aiosqlite:///" + source.as_posix())
@@ -38,7 +39,7 @@ def test_backup_uses_configured_database_and_can_restore(tmp_path, monkeypatch):
     assert not list(backup.parent.glob("*.partial"))
     restored = tmp_path / "restored.db"
     restored.write_bytes(gzip.decompress(backup.read_bytes()))
-    with sqlite3.connect(restored) as connection:
+    with closing(sqlite3.connect(restored)) as connection:
         assert connection.execute("SELECT value FROM sample").fetchone()[0] == 42
         assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
@@ -138,3 +139,35 @@ async def test_normalize_asyncpg_engine_args_coerces_query_ints():
                 pass
     finally:
         await engine.dispose()
+
+
+async def test_ready_and_median(client, db_session):
+    from app.models.user import User
+    from app.models.profile import StudentProfile
+    from app.services.analytics_service import AnalyticsService
+    response = await client.get("/api/v1/health/ready")
+    assert response.status_code == 200
+    analytics = AnalyticsService(db_session)
+    for i, (score, expected) in enumerate([(0.9,0.9),(0.1,0.5),(0.3,0.3),(0.5,0.4)]):
+        user = User(email=f"user{i}@example.org", first_name="A",last_name="B",hashed_password="unused")
+        db_session.add(user)
+        await db_session.flush()
+        db_session.add(StudentProfile(user_id=user.id,twin_completeness_score=score))
+        await db_session.flush()
+        assert (await analytics._get_completeness_distribution())["median_score"] == expected
+
+    from app.models.skill import Skill, UserSkill
+    skill = Skill(name="Demo", category="tool")
+    db_session.add(skill)
+    await db_session.flush()
+    from sqlalchemy import select
+    profiles = (await db_session.scalars(select(StudentProfile))).all()
+    for profile in profiles[:2]:
+        db_session.add(UserSkill(profile_id=profile.id,skill_id=skill.id,proficiency_level=3))
+    await db_session.flush()
+    dashboard = await analytics.get_dashboard()
+    assert dashboard["overview"]["total_profiles"] == 4
+    assert dashboard["completeness_distribution"]["median_score"] == 0.4
+    assert dashboard["top_skills"][0]["user_count"] == 2
+    categories = (await analytics.get_skill_analytics())["categories"]
+    assert categories == [{"category":"tool","catalog_count":1,"users_with_category":2}]

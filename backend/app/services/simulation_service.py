@@ -7,6 +7,7 @@ by wiring DB data access to the ML pipeline.
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -27,6 +28,24 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger(__name__)
+
+
+def _degree_level(value: str | None) -> int | None:
+    """Compare only unambiguous degree levels, independently of salary factors."""
+    text = (value or "").casefold().replace(".", "").strip()
+    text = re.sub(r"(?:'s|\u2019s)?(?: degree)?$", "", text)
+    for level, labels in enumerate(
+        (
+            {"high school"},
+            {"diploma", "associate"},
+            {"bachelor", "bachelors", "btech", "bsc", "be", "bca", "ba"},
+            {"master", "masters", "mtech", "msc", "mba", "mca", "ma"},
+            {"phd", "doctorate"},
+        )
+    ):
+        if text in labels:
+            return level
+    return None
 
 
 class SimulationService:
@@ -157,6 +176,7 @@ class SimulationService:
         careers = await self._get_careers_by_ids(career_ids)
         user_skills = self._extract_skill_info(profile_data)
 
+        student_vector = self.engine.feature_engineer.build_vector(profile_data)
         comparisons = []
         for career in careers:
             # Skill gap
@@ -174,10 +194,13 @@ class SimulationService:
             elif gap["match_score"] < 0.3:
                 weaknesses.append("Significant skill gaps")
 
-            if salary.get("factors", {}).get("education", 0) >= 1.1:
-                strengths.append("Education exceeds requirements")
-            elif salary.get("factors", {}).get("education", 1) < 0.9:
-                weaknesses.append("May need additional education")
+            degree = _degree_level(profile_data.get("profile", {}).get("highest_degree"))
+            required = _degree_level(career.get("required_education"))
+            if degree is not None and required is not None:
+                if degree > required:
+                    strengths.append("Education exceeds requirements")
+                elif degree < required:
+                    weaknesses.append("May need additional education")
 
             demand = (career.get("market_demand") or "").lower()
             if demand == "high":
@@ -185,16 +208,16 @@ class SimulationService:
             elif demand == "low":
                 weaknesses.append("Low market demand")
 
-            growth = career.get("growth_rate_percent", 0) or 0
-            if growth >= 20:
+            growth = career.get("growth_rate_percent")
+            if growth is not None and growth >= 20:
                 strengths.append(f"Fast growing field ({growth}%)")
-            elif growth < 5:
+            elif growth is not None and growth < 5:
                 weaknesses.append("Slow growth outlook")
 
-            risk = career.get("automation_risk_percent", 0) or 0
-            if risk >= 25:
+            risk = career.get("automation_risk_percent")
+            if risk is not None and risk >= 25:
                 weaknesses.append(f"High automation risk ({risk}%)")
-            elif risk <= 10:
+            elif risk is not None and risk <= 10:
                 strengths.append("Low automation risk")
 
             comparisons.append(
@@ -202,6 +225,9 @@ class SimulationService:
                     "career_id": str(career.get("id", "")),
                     "title": career.get("title", ""),
                     "category": career.get("category", ""),
+                    "similarity_score": round(
+                        float(student_vector @ self.engine._career_to_vector(career)), 4
+                    ),
                     "skill_gap": gap,
                     "salary_prediction": salary,
                     "strengths": strengths,

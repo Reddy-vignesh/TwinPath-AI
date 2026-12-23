@@ -122,8 +122,24 @@ class AnalyticsService:
 
     async def _get_completeness_distribution(self) -> dict[str, Any]:
         """Distribution of twin completeness scores across profiles."""
+        score = StudentProfile.twin_completeness_score
+        ranked = (
+            select(
+                score.label("score"),
+                func.row_number().over(order_by=score).label("pos"),
+                func.count().over().label("n"),
+            )
+            .where(score.is_not(None))
+            .subquery()
+        )
+        median = (
+            select(func.avg(ranked.c.score))
+            .where((2 * ranked.c.pos).between(ranked.c.n, ranked.c.n + 2))
+            .scalar_subquery()
+        )
         result = await self.session.execute(
             select(
+                median.label("median"),
                 func.count(
                     case(
                         (StudentProfile.twin_completeness_score >= 0.8, 1),
@@ -175,6 +191,7 @@ class AnalyticsService:
             "moderate": row.moderate or 0,
             "needs_work": row.needs_work or 0,
             "minimal": row.minimal or 0,
+            "median_score": round(float(row.median or 0), 4),
             "avg_score": round(float(row.avg or 0), 4),
         }
 
@@ -209,12 +226,12 @@ class AnalyticsService:
         category_result = await self.session.execute(
             select(
                 Skill.category,
-                func.count(Skill.id).label("catalog_count"),
+                func.count(func.distinct(Skill.id)).label("catalog_count"),
                 func.count(func.distinct(UserSkill.profile_id)).label("users_with_category"),
             )
             .outerjoin(UserSkill, UserSkill.skill_id == Skill.id)
             .group_by(Skill.category)
-            .order_by(func.count(Skill.id).desc())
+            .order_by(func.count(func.distinct(Skill.id)).desc())
         )
 
         categories = [

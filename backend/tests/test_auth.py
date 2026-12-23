@@ -254,6 +254,8 @@ async def test_admin_role_filter_validation(client, db_session):
     user.role = "admin"
     await db_session.commit()
     assert (await client.get(url + "?role=invalid", headers=headers)).status_code == 422
+    for query in ("sort_by=metadata", "sort_order=random"):
+        assert (await client.get(url + "?" + query, headers=headers)).status_code == 422
     assert (await client.get(url + "?role=admin", headers=headers)).status_code == 200
 
 
@@ -272,3 +274,8 @@ async def test_blank_feedback_envelope(client):
     assert response.status_code == 400
     assert response.json()["success"] is False
     assert response.json()["message"] == "Message cannot be empty"
+
+
+@pytest.mark.parametrize("extra", [{"website_url": "filled"}, {"email": "reject@mailinator.com"}])
+async def test_registration_rejects_invalid_sources(client, extra):
+    assert (await client.post(BASE + "register", json={**ACCOUNT, **extra})).status_code == 422

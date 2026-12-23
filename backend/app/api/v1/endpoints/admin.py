@@ -23,7 +23,9 @@ from app.db.session import get_db
 from app.schemas.admin import (
     AdminUserUpdate,
     CareerSeedRequest,
+    SortOrder,
     UserListParams,
+    UserSort,
 )
 from app.services.admin_service import AdminService
 
@@ -51,8 +53,8 @@ async def list_users(
     role: UserRole | None = None,
     is_active: bool | None = None,
     search: str | None = Query(None, max_length=100),
-    sort_by: str = Query("created_at"),
-    sort_order: str = Query("desc"),
+    sort_by: UserSort = Query("created_at"),
+    sort_order: SortOrder = Query("desc"),
     admin: TokenPayload = Depends(_require_admin),
     service: AdminService = Depends(_get_service),
 ) -> dict[str, Any]:

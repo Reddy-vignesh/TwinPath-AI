@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -193,6 +194,12 @@ class CareerComparisonRequest(BaseModel):
         description="Career IDs to compare (2-5)",
     )
 
+    @model_validator(mode="after")
+    def distinct_careers(self) -> CareerComparisonRequest:
+        if len({UUID(value) for value in self.career_ids}) != len(self.career_ids):
+            raise ValueError("Choose distinct careers")
+        return self
+
 
 class CareerComparisonItem(BaseModel):
     """Single career in a comparison."""
@@ -200,6 +207,7 @@ class CareerComparisonItem(BaseModel):
     career_id: str
     title: str
     category: str
+    market_data: dict[str, Any]
     similarity_score: float
     skill_gap: dict[str, Any]
     salary_prediction: dict[str, Any]

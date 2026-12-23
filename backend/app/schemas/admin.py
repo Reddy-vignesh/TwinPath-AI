@@ -10,6 +10,7 @@ Pydantic schemas for admin operations:
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -45,6 +46,21 @@ class AdminUserUpdate(BaseModel):
     email_verified: bool | None = None
 
 
+UserSort = Literal[
+    "created_at",
+    "updated_at",
+    "email",
+    "first_name",
+    "last_name",
+    "role",
+    "last_login_at",
+    "is_active",
+    "email_verified",
+    "id",
+]
+SortOrder = Literal["asc", "desc"]
+
+
 class UserListParams(BaseModel):
     """Query parameters for user listing."""
 
@@ -53,8 +69,8 @@ class UserListParams(BaseModel):
     role: UserRole | None = None
     is_active: bool | None = None
     search: str | None = Field(None, max_length=100)
-    sort_by: str = Field(default="created_at")
-    sort_order: str = Field(default="desc")
+    sort_by: UserSort = Field(default="created_at")
+    sort_order: SortOrder = Field(default="desc")
 
 
 # ── Career Bulk Operations ────────────────────────────────────────
@@ -86,7 +102,7 @@ class AuditLogRead(BaseModel):
     action: str
     resource_type: str
     resource_id: str | None = None
-    details: str | None = None
+    details: dict[str, Any] | None = None
     ip_address: str | None = None
     created_at: datetime
 
