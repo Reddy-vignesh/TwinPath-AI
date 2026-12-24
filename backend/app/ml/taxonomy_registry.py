@@ -480,6 +480,50 @@ def _compile_qual_pattern(pat: str) -> re.Pattern[str]:
     return re.compile(pat)
 
 
+def _skill_context(token: str, clause: str, start: int, end: int) -> bool | None:
+    """Return a local decision, or defer to the usual taxonomy rule."""
+    before = clause[max(0, start - 80) : start]
+    after = clause[end : end + 55]
+    # A rejected long alias must not re-enter as a shorter match.
+    prefix = re.sub(r"\b(?:ms|microsoft)\s+$", "", before, flags=re.I)
+    if re.search(
+        r"\b(?:no|without|lack of|interested in|learning|learn|course in|training in|"
+        r"plan to study|want to study|course\s*:|degree in|introduction to|seeking a|"
+        r"no (?:prior )?(?:experience|proficiency)(?: with| in)?|"
+        r"(?:never|not|without|avoid|no (?:prior )?experience) "
+        r"(?:using|used|utilized|utilised|worked with))\s*$",
+        prefix,
+        re.I,
+    ) or re.match(r"\s+(?:certification pending|is required|is preferred|course\b)", after, re.I):
+        return False
+    if token == "project management":
+        return None
+    if re.match(r"\s+(?:academy|institute|university|school|college)\b", after, re.I):
+        return False
+    if re.search(r"\b(?:using|used|utilized|utilised|worked with)\s*$", prefix, re.I):
+        return True
+    if re.search(r"\b(?:us|we|i|to|they|can|will|you)\s*$", before, re.I):
+        return False
+    if token != "excel" or re.search(r"\b(?:ms|microsoft)\s*$", before, re.I):
+        return True
+    if _EXCEL_PREP_RE.match(after):
+        return False
+    if (
+        re.search(
+            r"\b(?:word|powerpoint|outlook|(?:ms|microsoft) office)\b",
+            before[-55:] + " " + after,
+            re.I,
+        )
+        or re.search(r"\b(?:advanced|proficient in)\s*$", before, re.I)
+        or re.match(r"\s+(?:dashboards?|formulas?|macros?|spreadsheets?)\b", after, re.I)
+        or re.search(r"^\s*(?:tools|skills)\s*:", before, re.I)
+        or (before.rstrip().endswith("|") and (not after.strip() or after.lstrip().startswith("|")))
+        or clause.strip().casefold() == "excel"
+    ):
+        return True
+    return None
+
+
 def _clause_passes_gate(
     term: str,
     rule_name: str,
@@ -494,6 +538,11 @@ def _clause_passes_gate(
     after = clause_text[clause_end : clause_end + 18]
     before = clause_text[max(0, clause_start - 20) : clause_start]
 
+    token = matched_token.casefold()
+    if token in {"excel", "ms excel", "microsoft excel", "project management"}:
+        decision = _skill_context(token, clause_text, clause_start, clause_end)
+        if decision is not None:
+            return decision
     if rule_name == "unconditional":
         return True
     if rule_name == "explicit_phrase_only":

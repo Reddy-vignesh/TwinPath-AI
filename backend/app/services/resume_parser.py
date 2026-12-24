@@ -392,11 +392,21 @@ def separate_contact_and_content_lines(text: str) -> tuple[list[str], str]:
             content_lines.append(line)
             continue
 
+        if "|" in line and _EMAIL_RE.search(line):
+            # Keep standalone skill columns even on otherwise contact-only rows.
+            columns = [part.strip() for part in line.split("|")]
+            if any(re.fullmatch(r"(?:excel|project management)", v, re.I) for v in columns):
+                line = " | ".join(v for v in columns if not _EMAIL_RE.fullmatch(v))
         is_pure_contact = bool(
             _EMAIL_RE.search(line)
             and len(re.sub(r"[\s|•,;·\-/()0-9+]", "", _EMAIL_RE.sub("", _URL_RE.sub("", line))))
             < 24
         )
+        if re.fullmatch(
+            r"(?:(?:advanced )?(?:ms |microsoft )?excel|project management)", line, re.I
+        ):
+            content_lines.append(line)
+            continue
         if idx == 0 and _looks_like_person_name_line(line):
             header_lines.append(line)
             continue
@@ -437,6 +447,22 @@ def separate_contact_and_content_lines(text: str) -> tuple[list[str], str]:
         if cleaned.strip():
             content_lines.append(cleaned.strip())
 
+    # Some PDF readers flatten the entire resume into a single contact line.
+    # Recover only explicit skill mentions, never the unmasked contact block.
+    if not content_lines:
+        for line in header_lines:
+            if len(line) < 500:
+                continue
+            cleaned = _EMAIL_RE.sub(" ", _URL_RE.sub(" ", line))
+            cleaned = _LINKEDIN_RE.sub(" ", _GITHUB_RE.sub(" ", cleaned))
+            cleaned = _PHONE_CANDIDATE.sub(" ", cleaned)
+            for match in re.finditer(r"\b(?:excel|project management)\b", cleaned, re.I):
+                snippet = cleaned[max(0, match.start() - 55) : match.end() + 55]
+                if match.group().casefold() == "excel" and not re.search(
+                    r"\b(?:word|powerpoint|outlook|microsoft|ms office)\b", snippet, re.I
+                ):
+                    continue
+                content_lines.append(snippet)
     return header_lines, "\n".join(content_lines)
 
 
