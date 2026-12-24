@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import re
+import unicodedata
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -681,12 +682,146 @@ def _extract_phone(text: str) -> str | None:
     return fallback
 
 
+_NAME_PREFIX = re.compile(r"^(?:full\s+name|name|姓\s*名|नाम|పేరు|பெயர்|ಹೆಸರು)\s*[:\uff1a]\s*", re.I)
+_NON_NAME = re.compile(
+    r"\b(?:engineer|developer|designer|manager|analyst|scientist|consultant|specialist|"
+    r"intern|student|architect|director|executive|profile|summary|objective|details|"
+    r"contact|experience|education|projects?|career|qualifications?|certifications?|"
+    r"technology|university|college|institute|school|science|engineering|learning|"
+    r"personal|adobe|photoshop|certified|marketing|finance|software|technical|product|business|development|"
+    r"support|research|assistant|management|resources|service|teacher|computing|"
+    r"intelligence|stack|about|front|writer|lead|skills?|resume|curriculum|vitae|email|phone|python|java|sql|"
+    r"professional|statement|highlights?|publications?|competencies|languages?|tools?|"
+    r"technologies|methodologies|interests?|objectives?|assessment|design|patterns?|"
+    r"training|awards?|certificates?|references?|activities|hobbies|employment|"
+    r"india|delhi|mumbai|chennai|kolkata|hyderabad|bangalore|bengaluru|pune|address|"
+    r"tamil nadu|andhra pradesh|uttar pradesh|west bengal|"
+    r"madhya pradesh|maharashtra|telangana|karnataka|kerala|gujarat|rajasthan)\b",
+    re.I,
+)
+_HAN_FIELD = re.compile(
+    r"(?:^|[\s|])姓[ \t]*名[ \t]*[:\uff1a][ \t]*([\u4e00-\u9fff]{2,4})(?=$|[\s|,\uff0c])"
+)
+_HAN_NAME = re.compile(r"[\u4e00-\u9fff]{2,4}")
+_HAN_HEADING = re.compile(
+    r"简历|资料|个人|信息|教育|工作|经验|经历|评价|技能|项目|联系|意向|求职|简介|基本|工程师|专业|背景|实习|电话|姓名|自我|证书|履历|"
+    r"优势|能力|应聘|岗位|大学|学校|邮箱|地址|性别|年龄|出生|学历|应届|毕业|培训|旅游|管理|研究生|爱好|特长|课程|优秀|获奖|设计|北京|上海|深圳|荣誉"
+)
+
+
+def _name_from_header(text: str, email: str | None) -> tuple[str | None, str | None]:
+    """Suggest a name from an explicit label or the first nonempty line."""
+    # Both the header and PDF sidebar search must stop before third-party details.
+    prefix = re.split(
+        r"(?im)^[ \t]*(?:(?:(?:professional|personal|work|character)\s+)?"
+        r"(?:references?|referees?)\b|emergency\s+contact\b|推荐人|紧急联系人)",
+        text[:1500],
+        maxsplit=1,
+    )[0]
+    lines = [line.strip() for line in prefix.splitlines() if line.strip()][:12]
+    if not lines:
+        return None, None
+    # A PDF sidebar can put contact fields before the name. Keep labels
+    # inside the header and never borrow a name from a reference section.
+    name = lines[0]
+    labeled = False
+    for line in lines:
+        if _SECTION_HEADER_RE.fullmatch(line) or re.match(
+            r"^(?:work experience|projects?|education|experience)\b",
+            line,
+            re.I,
+        ):
+            break
+        if _NAME_PREFIX.match(line):
+            name = _NAME_PREFIX.sub("", line, count=1).split("|", 1)[0].strip()
+            labeled = True
+        han_field = _HAN_FIELD.search(line)
+        if han_field:
+            name = han_field.group(1)
+            labeled = True
+        if labeled:
+            break
+    # PDF columns can put the applicant's contact card after the body.
+    # Accept a late label only beside the extracted email, before references.
+    if not labeled and email:
+        pos = prefix.find(email)
+        if pos >= 0:
+            card = prefix[max(0, pos - 250) : pos + len(email) + 250]
+            field = _HAN_FIELD.search(card)
+            if field:
+                name = field.group(1)
+                labeled = True
+    name = " ".join(name.split())
+    if (
+        not name
+        or len(name) > 100
+        or name.casefold() in {"candidate", "person", "unknown"}
+        or _NON_NAME.search(name)
+    ):
+        return None, None
+    if not labeled and (
+        name.casefold() in {"new york", "san francisco"}
+        or all(len(word) <= 2 and word.isupper() for word in name.split())
+    ):
+        return None, None
+    has_contact = any(_EMAIL_RE.search(line) for line in lines[:5])
+    if _HAN_NAME.fullmatch(name):
+        # Two short unlabelled lines may be a sidebar item and an applicant.
+        # Do not guess which one is the name.
+        if (
+            not labeled
+            and len(lines) > 1
+            and _HAN_NAME.fullmatch(lines[1])
+            and not _HAN_HEADING.search(lines[1])
+        ):
+            return None, None
+        if _HAN_HEADING.search(name) or (not labeled and not email):
+            return None, None
+        return name, ""
+    if re.search(r"[\u4e00-\u9fff]", name):
+        return None, None
+    name = re.sub(r"^(?:Dr|Mr|Mrs|Ms|Prof)\.?\s+", "", name, flags=re.I)
+    compact = re.sub(r"^([BM])\s+(?=Tech|Sc|Com|Ed)", r"\1.", name, flags=re.I)
+    if _extract_degree_info(compact)[0] or _extract_major(name):
+        return None, None
+    if not labeled and re.search(
+        r"\b(?:academic|portfolio|history|achievements?|job|applications?|analyst|analytics|"
+        r"trainee|administrator|leader|graduate|social|media|computer|database|team)\b",
+        name,
+        re.I,
+    ):
+        return None, None
+    words = name.split()
+    if len(words) > 5 or _SECTION_HEADER_RE.match(name) or _INSTITUTION_HINT_RE.search(name):
+        return None, None
+    if not words or not any(len(w.rstrip(".")) > 1 for w in words):
+        return None, None
+    for word in words:
+        if re.fullmatch(r"[A-Z]\.?", word):
+            continue
+        if not word[0].isalpha() or word[0].islower():
+            return None, None
+        if len(words) == 1 and not labeled:
+            if word.isupper() and len(word) <= 4:
+                return None, None
+            if not word[0].isupper() and (
+                not has_contact or word in {"शिक्षा", "कौशल", "अनुभव", "संपर्क", "परिचय"}
+            ):
+                return None, None
+        if re.search(r"['\u2019-](?:['\u2019-]|$)", word):
+            return None, None
+        if not all(
+            c.isalpha() or unicodedata.category(c).startswith("M") or c in "'\u2019-" for c in word
+        ):
+            return None, None
+    return words[0], " ".join(words[1:])
+
+
 def extract_profile_fields(
     text: str,
     pdf_links: list[str],
 ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, str]]:
     """Extract unverified reviewable profile suggestions and structured education entries."""
-    header_lines, _ = separate_contact_and_content_lines(text)
     github_url, linkedin_url, portfolio_url, link_sources = _extract_links(text, pdf_links)
 
     email_match = _EMAIL_RE.search(text)
@@ -694,12 +829,7 @@ def extract_profile_fields(
 
     extracted_phone = _extract_phone(text)
 
-    extracted_first_name: str | None = None
-    extracted_last_name: str | None = None
-    if header_lines and _looks_like_person_name_line(header_lines[0]):
-        words = header_lines[0].split()
-        extracted_first_name = words[0]
-        extracted_last_name = " ".join(words[1:]) if len(words) > 1 else ""
+    extracted_first_name, extracted_last_name = _name_from_header(text, extracted_email)
 
     education_entries = extract_education_entries(text)
 
