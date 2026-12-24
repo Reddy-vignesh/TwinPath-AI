@@ -17,6 +17,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import structlog
+from email_validator import EmailNotValidError, validate_email
 from pypdf import PdfReader
 
 from app.ml.taxonomy_registry import SKILLS_LINE_RE, TaxonomyRegistry, allowed_skill_lines
@@ -709,6 +710,49 @@ _HAN_HEADING = re.compile(
 )
 
 
+# Restrict review suggestions separately from skill/contact line separation.
+_CONTACT_EMAIL = re.compile(
+    r"(?<![\w@.+'%-])[\w.+'%-]{1,64}@[\w.-]{1,253}\.[a-zA-Z]{2,63}"
+    # PDF columns sometimes concatenate an age or phone with the address.
+    r"(?:(?![a-zA-Z0-9_@-]|\.[a-zA-Z0-9_-])"
+    r"|(?=\d{1,3}\s*(?:岁|years?\b)|(?:\d-?){8,14}\d(?![a-zA-Z0-9_@-])))"
+)
+_THIRD_PARTY = re.compile(
+    r"^\s*[-•*]?\s*(?:(?:(?:professional|personal|work|character|academic)\s+)?"
+    r"(?:references?(?!\s+(?:id|number|no)\b)|referees?)\b|emergency\s+contacts?\b|推荐人|紧急联系人)",
+    re.I,
+)
+
+
+def _contact_email(text: str) -> str | None:
+    """Return the first plausible applicant address without performing DNS lookups."""
+    for line in text.splitlines():
+        if _THIRD_PARTY.match(line):
+            if re.fullmatch(r"\s*references? available (?:on|upon) request[.!]?\s*", line, re.I):
+                continue
+            break
+        if "@" not in line:
+            continue
+        line = _URL_RE.sub(" ", line)
+        for match in _CONTACT_EMAIL.finditer(line):
+            before = line[max(0, match.start() - 256) : match.start()]
+            if re.search(r"\b[\w.-]+\.[a-zA-Z]{2,}/\S*$", before):
+                continue
+            if re.search(
+                r"\b(?:referee|reference|emergency contact|recruiter|hr|supervisor|mentor)"
+                r"(?:\s+(?:e-?mail|contact)(?:\s+address)?)?\s*[:\uff1a\-]?\s*$",
+                before,
+                re.I,
+            ):
+                continue
+            try:
+                validate_email(match.group(), check_deliverability=False)
+            except EmailNotValidError:
+                continue
+            return match.group()
+    return None
+
+
 def _name_from_header(text: str, email: str | None) -> tuple[str | None, str | None]:
     """Suggest a name from an explicit label or the first nonempty line."""
     # Both the header and PDF sidebar search must stop before third-party details.
@@ -824,8 +868,7 @@ def extract_profile_fields(
     """Extract unverified reviewable profile suggestions and structured education entries."""
     github_url, linkedin_url, portfolio_url, link_sources = _extract_links(text, pdf_links)
 
-    email_match = _EMAIL_RE.search(text)
-    extracted_email = email_match.group(0) if email_match else None
+    extracted_email = _contact_email(text)
 
     extracted_phone = _extract_phone(text)
 

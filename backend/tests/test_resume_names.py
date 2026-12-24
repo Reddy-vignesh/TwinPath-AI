@@ -16,7 +16,6 @@ from app.services.resume_parser import extract_profile_fields
         ("శ్రీయ రెడ్డి", "శ్రీయ", "రెడ్డి"),
         ("शिवानी", "शिवानी", ""),
         ("姓名\uff1a周雨晴", "周雨晴", ""),
-        ("Maya Roy\nReferences\nName: Someone Else", "Maya", "Roy"),
         ("N. Noor\nEducation\nName: Other Person", "N.", "Noor"),
         ("Áine Byrne", "Áine", "Byrne"),
     ],
@@ -76,3 +75,10 @@ def test_contact_card_after_pdf_columns():
 def test_reference_fields_cannot_replace_the_applicant(section):
     fields = extract_profile_fields("Asha Das\nuser@example.org\n" + section, [])[0]
     assert (fields["first_name"], fields["last_name"]) == ("Asha", "Das")
+
+
+def test_applicant_name_is_kept_without_borrowing_a_reference_email():
+    text = "Maya Roy\nReferences\nName: Someone Else\nuser@example.org\nSkills: Python"
+    fields = extract_profile_fields(text, [])[0]
+    assert (fields["first_name"], fields["last_name"]) == ("Maya", "Roy")
+    assert fields["email"] is None
